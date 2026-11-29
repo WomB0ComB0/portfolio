@@ -34,19 +34,12 @@ const env = createEnv({
     // Sentry
     SENTRY_AUTH_TOKEN: z.string().optional(),
 
-    // Liveblocks (Server-side)
-    LIVEBLOCKS_API_KEY_PROD: z.string().optional(),
-    LIVEBLOCKS_API_KEY_DEV: z.string().optional(),
-
     // Vercel
     VERCEL_GIT_COMMIT_SHA: z.string().optional(),
     VERCEL_AUTOMATION_BYPASS_SECRET: z.string().optional(),
 
     // Development
     REACT_EDITOR: z.string().optional(),
-
-    // CSRF
-    CSRF_SECRET: z.string().min(1, 'CSRF Secret is required'),
 
     // Admin
     ADMIN_API_TOKEN: z.string().min(1, 'Admin API Token is required'),
@@ -95,9 +88,6 @@ const env = createEnv({
     // Discord
     NEXT_PUBLIC_DISCORD_ID: z.string().min(1, 'Discord ID is required'),
 
-    // Liveblocks (Public Key)
-    NEXT_PUBLIC_LIVEBLOCKS_PUBLIC_KEY: z.string().min(1, 'Liveblocks Public Key is required'),
-
     // Sentry
     NEXT_PUBLIC_SENTRY_DSN: z.string().min(1, 'Sentry DSN is required'),
 
@@ -115,12 +105,9 @@ const env = createEnv({
     SPOTIFY_CLIENT_SECRET: process.env.SPOTIFY_CLIENT_SECRET,
     SPOTIFY_REFRESH_TOKEN: process.env.SPOTIFY_REFRESH_TOKEN,
     SENTRY_AUTH_TOKEN: process.env.SENTRY_AUTH_TOKEN,
-    LIVEBLOCKS_API_KEY_PROD: process.env.LIVEBLOCKS_API_KEY_PROD,
-    LIVEBLOCKS_API_KEY_DEV: process.env.LIVEBLOCKS_API_KEY_DEV,
     VERCEL_GIT_COMMIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA,
     VERCEL_AUTOMATION_BYPASS_SECRET: process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
     REACT_EDITOR: process.env.REACT_EDITOR,
-    CSRF_SECRET: process.env.CSRF_SECRET,
     ADMIN_API_TOKEN: process.env.ADMIN_API_TOKEN,
     UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
     UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
@@ -148,7 +135,6 @@ const env = createEnv({
     NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY,
     NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID: process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID,
     NEXT_PUBLIC_DISCORD_ID: process.env.NEXT_PUBLIC_DISCORD_ID,
-    NEXT_PUBLIC_LIVEBLOCKS_PUBLIC_KEY: process.env.NEXT_PUBLIC_LIVEBLOCKS_PUBLIC_KEY,
     NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
     NEXT_PUBLIC_SANITY_PROJECT_ID: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID,
     NEXT_PUBLIC_SANITY_DATASET: process.env.NEXT_PUBLIC_SANITY_DATASET,

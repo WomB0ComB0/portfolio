@@ -27,8 +27,6 @@ declare global {
       NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID: string;
       NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: string;
       NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID: string;
-      LIVEBLOCKS_API_KEY_PROD: string;
-      LIVEBLOCKS_API_KEY_DEV: string;
       NEXT_PUBLIC_DISCORD_ID: string;
       REACT_EDITOR: string;
       GITHUB_TOKEN: string;
@@ -44,11 +42,9 @@ declare global {
       GCP_CLIENT_EMAIL: string;
       GCP_CLIENT_ID: string;
       GCP_CLIENT_X509_CERT_URL: string;
-      NEXT_PUBLIC_LIVEBLOCKS_PUBLIC_KEY: string;
       VERCEL_GIT_COMMIT_SHA?: string;
       UPSTASH_REDIS_REST_URL: string;
       UPSTASH_REDIS_REST_TOKEN: string;
-      CSRF_SECRET: string;
       ADMIN_API_TOKEN: string;
       NEXT_PUBLIC_SANITY_PROJECT_ID: string;
       NEXT_PUBLIC_SANITY_DATASET: string;

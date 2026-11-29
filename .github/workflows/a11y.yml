@@ -90,7 +90,6 @@ jobs:
       # GitHub supports anchors but not merge keys, so the server's host and port are set inline.
       - name: Build
         env: &app-env
-          CSRF_SECRET: ${{ secrets.CSRF_SECRET }}
           ADMIN_API_TOKEN: ${{ secrets.ADMIN_API_TOKEN }}
           BETTERSTACK_API_KEY: ${{ secrets.BETTERSTACK_API_KEY }}
           NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY }}
@@ -108,7 +107,6 @@ jobs:
           GCP_CLIENT_ID: ${{ secrets.GCP_CLIENT_ID }}
           GCP_CLIENT_X509_CERT_URL: ${{ secrets.GCP_CLIENT_X509_CERT_URL }}
           NEXT_PUBLIC_DISCORD_ID: ${{ secrets.NEXT_PUBLIC_DISCORD_ID }}
-          NEXT_PUBLIC_LIVEBLOCKS_PUBLIC_KEY: ${{ secrets.NEXT_PUBLIC_LIVEBLOCKS_PUBLIC_KEY }}
           NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
           # Server-only: never expose these as NEXT_PUBLIC_. The API guard exempts loopback clients
           # (src/lib/security/api-guard.ts), so this job's requests from 127.0.0.1 never reach the

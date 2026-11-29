@@ -396,19 +396,17 @@ Copy [`.env.example`](.env.example) to `.env.local`.
 
 ### Required Variables
 
-| Variable                            | Scope  | Description                                                                                                                                                  |
-| :---------------------------------- | :----- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CSRF_SECRET`                       | Server | Secret key for CSRF token signing                                                                                                                            |
-| `ADMIN_API_TOKEN`                   | Server | Bearer token for `/api/admin/ban` endpoints                                                                                                                  |
-| `BETTERSTACK_API_KEY`               | Server | Better Stack Uptime API key for `/api/status`                                                                                                                |
-| `NEXT_PUBLIC_SANITY_PROJECT_ID`     | Client | Sanity CMS project ID (`NEXT_PUBLIC_SANITY_DATASET` defaults to `production`)                                                                                |
-| `NEXT_PUBLIC_FIREBASE_*`            | Client | Firebase client config (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`, `MEASUREMENT_ID`)                         |
-| `GCP_*`                             | Server | GCP service account credentials (`GCP_PROJECT_ID`, `GCP_PRIVATE_KEY_ID`, `GCP_PRIVATE_KEY`, `GCP_CLIENT_EMAIL`, `GCP_CLIENT_ID`, `GCP_CLIENT_X509_CERT_URL`) |
-| `UPSTASH_REDIS_REST_URL`            | Server | Upstash Redis REST endpoint                                                                                                                                  |
-| `UPSTASH_REDIS_REST_TOKEN`          | Server | Upstash Redis REST token (read/write; never expose it as `NEXT_PUBLIC_`)                                                                                     |
-| `NEXT_PUBLIC_DISCORD_ID`            | Client | Discord user ID for Lanyard presence                                                                                                                         |
-| `NEXT_PUBLIC_LIVEBLOCKS_PUBLIC_KEY` | Client | Required by `src/env.ts` but not read by any code (no Liveblocks package is installed); any non-empty value passes                                           |
-| `NEXT_PUBLIC_SENTRY_DSN`            | Client | Sentry DSN. Only Vercel production and preview deployments report; local runs send nothing unless opted in (see `SENTRY_ENABLED` below)                      |
+| Variable                        | Scope  | Description                                                                                                                                                  |
+| :------------------------------ | :----- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADMIN_API_TOKEN`               | Server | Bearer token for `/api/admin/ban` endpoints                                                                                                                  |
+| `BETTERSTACK_API_KEY`           | Server | Better Stack Uptime API key for `/api/status`                                                                                                                |
+| `NEXT_PUBLIC_SANITY_PROJECT_ID` | Client | Sanity CMS project ID (`NEXT_PUBLIC_SANITY_DATASET` defaults to `production`)                                                                                |
+| `NEXT_PUBLIC_FIREBASE_*`        | Client | Firebase client config (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`, `MEASUREMENT_ID`)                         |
+| `GCP_*`                         | Server | GCP service account credentials (`GCP_PROJECT_ID`, `GCP_PRIVATE_KEY_ID`, `GCP_PRIVATE_KEY`, `GCP_CLIENT_EMAIL`, `GCP_CLIENT_ID`, `GCP_CLIENT_X509_CERT_URL`) |
+| `UPSTASH_REDIS_REST_URL`        | Server | Upstash Redis REST endpoint                                                                                                                                  |
+| `UPSTASH_REDIS_REST_TOKEN`      | Server | Upstash Redis REST token (read/write; never expose it as `NEXT_PUBLIC_`)                                                                                     |
+| `NEXT_PUBLIC_DISCORD_ID`        | Client | Discord user ID for Lanyard presence                                                                                                                         |
+| `NEXT_PUBLIC_SENTRY_DSN`        | Client | Sentry DSN. Only Vercel production and preview deployments report; local runs send nothing unless opted in (see `SENTRY_ENABLED` below)                      |
 
 `GCP_PROJECT_ID` is also the project whose Firebase ID tokens `POST /api/v1/messages` accepts, so it
 must name the same Firebase project as `NEXT_PUBLIC_FIREBASE_PROJECT_ID`. Verifying tokens needs
