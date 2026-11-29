@@ -175,7 +175,6 @@ spelling is part of the existing source layout.
 | `GET`  | `/api/v1/top-tracks`                         | Spotify Web API             | Short-term top tracks with resilient pagination fallback                                                                                                                                                               |
 | `GET`  | `/api/v1/top-artists`                        | Spotify Web API             | Short-term (last four weeks) top 20 artists with profile links and images                                                                                                                                              |
 | `GET`  | `/api/v1/github-stats`                       | GitHub REST API             | Repository counts, stars, followers, top languages and top repositories                                                                                                                                                |
-| `GET`  | `/api/v1/github-sponsors`                    | GitHub GraphQL API          | Active and past GitHub Sponsors and tier metadata                                                                                                                                                                      |
 | `GET`  | `/api/v1/wakatime`                           | WakaTime API                | Total coding time as text, digital, decimal and seconds values                                                                                                                                                         |
 | `GET`  | `/api/v1/leetcode`                           | LeetCode GraphQL            | Solved problem counts by difficulty                                                                                                                                                                                    |
 | `GET`  | `/api/v1/lanyard`                            | Lanyard API                 | Live Discord presence and custom activities                                                                                                                                                                            |
@@ -190,8 +189,7 @@ spelling is part of the existing source layout.
 
 The v1 router also exposes `/api/v1/`, `/api/v1/health`, `/api/v1/status`, `/api/v1/version` and
 `/api/v1/info` through its [utility module](src/app/api/v1/[[...route]]/utility/index.ts). `/info`
-currently contains placeholder contact and documentation values. `/api/v1/github-sponsors/active`
-returns the active sponsorship list.
+currently contains placeholder contact and documentation values.
 
 The Media page composes its feed on the server from the blog, Sanity and YouTube loaders. It does
 not have a separate `/api/v1/media` endpoint.
@@ -418,18 +416,18 @@ only that project id. The other `GCP_*` values are the service account the guest
 
 ### Optional Integrations
 
-| Variable                                                              | Scope          | Description                                                                                                                                                                                |
-| :-------------------------------------------------------------------- | :------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REFRESH_TOKEN` | Server         | OAuth credentials for `/api/v1/now-playing`, `/top-tracks`, and `/top-artists`                                                                                                             |
-| `GITHUB_TOKEN`                                                        | Server         | GitHub PAT (`read:user`, `read:org`). The home page's GitHub tile fails without it. It also feeds the home project pick, `/api/v1/github-stats` (higher rate limit) and `/github-sponsors` |
-| `WAKA_TIME_API_KEY`                                                   | Server         | WakaTime personal OAuth token (`waka_tok_…`, `read_stats` scope) for `/api/v1/wakatime` and the `/stats` coding-time tile. WakaTime API keys are refused                                   |
-| `SANITY_API_TOKEN`                                                    | Server         | Sanity read token for server-side content queries                                                                                                                                          |
-| `YOUTUBE_SERVER_API_KEY`                                              | Server         | YouTube Data API v3 key for channel uploads and talk durations, sent in the `X-Goog-Api-Key` request header                                                                                |
-| `BETTERSTACK_STATUS_PAGE_ID`                                          | Server         | Accepted by `src/env.ts` but not read: `/api/status` uses the Uptime monitors list only                                                                                                    |
-| `BETTERSTACK_SOURCE_TOKEN`, `BETTERSTACK_INGESTING_HOST`              | Server         | Optional Better Stack Telemetry (Logtail) source token and host for log shipping                                                                                                           |
-| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`   | Client         | Google Maps credentials for `/places`                                                                                                                                                      |
-| `SENTRY_AUTH_TOKEN`                                                   | Server         | Uploads source maps and creates the Sentry release on Vercel builds, or on any build with `SENTRY_RELEASE` set                                                                             |
-| `SENTRY_ENABLED`, `NEXT_PUBLIC_SENTRY_ENABLED`                        | Server, Client | Set to `1` to report from a local run: server and edge, or the browser (production build only)                                                                                             |
+| Variable                                                              | Scope          | Description                                                                                                                                                                        |
+| :-------------------------------------------------------------------- | :------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REFRESH_TOKEN` | Server         | OAuth credentials for `/api/v1/now-playing`, `/top-tracks`, and `/top-artists`                                                                                                     |
+| `GITHUB_TOKEN`                                                        | Server         | GitHub PAT (`read:user`, `read:org`). The home page's GitHub tile fails without it. It also feeds the home project pick, `/api/v1/github-stats` (higher rate limit) and `/sponsor` |
+| `WAKA_TIME_API_KEY`                                                   | Server         | WakaTime personal OAuth token (`waka_tok_…`, `read_stats` scope) for `/api/v1/wakatime` and the `/stats` coding-time tile. WakaTime API keys are refused                           |
+| `SANITY_API_TOKEN`                                                    | Server         | Sanity read token for server-side content queries                                                                                                                                  |
+| `YOUTUBE_SERVER_API_KEY`                                              | Server         | YouTube Data API v3 key for channel uploads and talk durations, sent in the `X-Goog-Api-Key` request header                                                                        |
+| `BETTERSTACK_STATUS_PAGE_ID`                                          | Server         | Accepted by `src/env.ts` but not read: `/api/status` uses the Uptime monitors list only                                                                                            |
+| `BETTERSTACK_SOURCE_TOKEN`, `BETTERSTACK_INGESTING_HOST`              | Server         | Optional Better Stack Telemetry (Logtail) source token and host for log shipping                                                                                                   |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`   | Client         | Google Maps credentials for `/places`                                                                                                                                              |
+| `SENTRY_AUTH_TOKEN`                                                   | Server         | Uploads source maps and creates the Sentry release on Vercel builds, or on any build with `SENTRY_RELEASE` set                                                                     |
+| `SENTRY_ENABLED`, `NEXT_PUBLIC_SENTRY_ENABLED`                        | Server, Client | Set to `1` to report from a local run: server and edge, or the browser (production build only)                                                                                     |
 
 ---
 

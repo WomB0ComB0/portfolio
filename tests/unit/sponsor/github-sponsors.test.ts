@@ -18,10 +18,12 @@
 /**
  * @file getGitHubSponsors against a stubbed GitHub GraphQL endpoint, through the real fetcher and
  * schema. A sponsorship whose account GitHub won't show (`sponsorEntity: null`) is left out
- * instead of failing the whole list. The one-hour cache lives once per process: a second copy of
- * the module (Next bundles the page and the API route separately) answers from it, callers share a
- * fetch in flight, and a fetch that outlives its caller's deadline still fills the cache. An
- * expired list is served at once while it refreshes and kept when the refresh fails.
+ * instead of failing the whole list. Only public sponsorships are asked for, and a private one
+ * GitHub sends anyway is left out. The query asks for no tier or price, and the result carries
+ * none. The one-hour cache lives once per process: a second copy of the module (Next can load one
+ * more than once) answers from it, callers share a fetch in flight, and a fetch that outlives its
+ * caller's deadline still fills the cache. An expired list is served at once while it refreshes
+ * and kept when the refresh fails.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,7 +46,6 @@ import { DeadlineError, withDeadline } from '@/lib/async/deadline';
 
 interface SponsorshipNodeFixture {
   sponsorEntity: Record<string, string> | null;
-  tier: { name: string; monthlyPriceInDollars: number; monthlyPriceInCents: number } | null;
   createdAt: string;
   isActive: boolean;
   privacyLevel: string;
@@ -61,7 +62,6 @@ const sponsorshipNode = (
     avatarUrl: `https://avatars.githubusercontent.com/${login}`,
     url: `https://github.com/${login}`,
   },
-  tier: { name: '$5 a month', monthlyPriceInDollars: 5, monthlyPriceInCents: 500 },
   createdAt: '2025-01-01T00:00:00Z',
   isActive: true,
   privacyLevel: 'PUBLIC',
@@ -134,15 +134,13 @@ describe('getGitHubSponsors decoding', () => {
       sponsorshipsPage([
         sponsorshipNode('octocat'),
         sponsorshipNode('deleted-account', { sponsorEntity: null }),
-        sponsorshipNode('former', { isActive: false, tier: null }),
+        sponsorshipNode('former', { isActive: false }),
       ]),
     );
 
     const data = await getGitHubSponsors();
 
     expect(loginsOf(data)).toEqual(['octocat', 'former']);
-    // The hidden sponsorship's tier is not counted towards the visible monthly total.
-    expect(data.totalMonthlyIncome).toBe(5);
   });
 
   it('leaves out an account of a type the query does not cover, which arrives without a login', async () => {
@@ -159,12 +157,80 @@ describe('getGitHubSponsors decoding', () => {
   });
 });
 
+/** The GraphQL query string the stubbed GitHub received in its first request. */
+const queryOf = (fetchMock: ReturnType<typeof stubGitHub>): string => {
+  const [, init] = (fetchMock.mock.calls[0] ?? []) as unknown as [unknown, RequestInit | undefined];
+  const body = JSON.parse(new TextDecoder().decode(init?.body as Uint8Array)) as { query: string };
+  return body.query;
+};
+
+describe('getGitHubSponsors privacy', () => {
+  it('asks GitHub for public sponsorships only', async () => {
+    const fetchMock = stubGitHub(sponsorshipsPage([sponsorshipNode('octocat')]));
+
+    await getGitHubSponsors();
+
+    expect(queryOf(fetchMock)).toMatch(/\bincludePrivate:\s*false\b/);
+  });
+
+  it('leaves out a sponsorship that is not public, even when GitHub returns one', async () => {
+    stubGitHub(
+      sponsorshipsPage([
+        sponsorshipNode('octocat'),
+        sponsorshipNode('private-sponsor', { privacyLevel: 'PRIVATE' }),
+        sponsorshipNode('unknown-privacy', { privacyLevel: 'SOMETHING_NEW' }),
+        sponsorshipNode('former', { isActive: false }),
+      ]),
+    );
+
+    const data = await getGitHubSponsors();
+
+    expect(loginsOf(data)).toEqual(['octocat', 'former']);
+    expect(JSON.stringify(data)).not.toMatch(/private-sponsor|unknown-privacy/);
+    // The guard tripping is logged where production keeps it, as a count, never with a login.
+    const logged = JSON.stringify([
+      vi.mocked(console.error).mock.calls,
+      vi.mocked(console.warn).mock.calls,
+      vi.mocked(console.log).mock.calls,
+    ]);
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).toMatch(/private sponsorships/);
+    expect(logged).not.toMatch(/private-sponsor|unknown-privacy/);
+  });
+});
+
+describe('getGitHubSponsors amounts', () => {
+  it('asks GitHub for no tier or price', async () => {
+    const fetchMock = stubGitHub(sponsorshipsPage([sponsorshipNode('octocat')]));
+
+    await getGitHubSponsors();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const query = queryOf(fetchMock);
+    expect(query).toMatch(/sponsorshipsAsMaintainer/);
+    expect(query).not.toMatch(/\btier\b|monthlyPrice/);
+  });
+
+  it('returns sponsors and totals without any tier or income field', async () => {
+    // A reply that carries a tier anyway is decoded without it.
+    const tier = { name: 'Tier', monthlyPriceInDollars: 1, monthlyPriceInCents: 100 };
+    stubGitHub(
+      sponsorshipsPage([{ ...sponsorshipNode('octocat'), tier } as SponsorshipNodeFixture]),
+    );
+
+    const data = await getGitHubSponsors();
+
+    expect(Object.keys(data).sort()).toEqual(['sponsors', 'totalCount']);
+    expect(data.sponsors).toHaveLength(1);
+    expect(data.sponsors[0]).not.toHaveProperty('tier');
+  });
+});
+
 describe('getGitHubSponsors cache', () => {
   it('answers a second copy of the module from the same cache, without calling GitHub again', async () => {
     const fetchMock = stubGitHub(sponsorshipsPage([sponsorshipNode('octocat')]));
     await getGitHubSponsors();
 
-    // A fresh module instance, as Next loads one for pages and another for route handlers.
+    // A fresh module instance, as Next can load one more than once in a process.
     vi.resetModules();
     const otherCopy = await import('@/lib/api-integrations/github-sponsors');
     expect(otherCopy.getGitHubSponsors).not.toBe(getGitHubSponsors);

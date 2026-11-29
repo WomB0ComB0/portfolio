@@ -346,45 +346,6 @@ export const guestbookMocks = {
 };
 
 /**
- * Mock data for GitHub Sponsors API responses.
- */
-export const sponsorsMocks = {
-  sponsors: [
-    {
-      login: 'sponsor1',
-      name: 'Test Sponsor',
-      avatarUrl: 'https://avatars.githubusercontent.com/u/1',
-      url: 'https://github.com/sponsor1',
-      tier: {
-        name: 'Bronze',
-        monthlyPriceInDollars: 5,
-      },
-      createdAt: '2025-01-01T00:00:00Z',
-      isActive: true,
-      type: 'User' as const,
-    },
-    {
-      login: 'sponsor2',
-      name: 'Corporate Sponsor',
-      avatarUrl: 'https://avatars.githubusercontent.com/u/2',
-      url: 'https://github.com/sponsor2',
-      tier: {
-        name: 'Gold',
-        monthlyPriceInDollars: 50,
-      },
-      createdAt: '2024-06-01T00:00:00Z',
-      isActive: true,
-      type: 'Organization' as const,
-    },
-  ],
-  empty: {
-    sponsors: [],
-    totalCount: 0,
-    totalMonthlyIncome: 0,
-  },
-};
-
-/**
  * API endpoints configuration for testing.
  */
 export const API_ENDPOINTS = {

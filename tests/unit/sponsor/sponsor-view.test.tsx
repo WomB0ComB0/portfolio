@@ -61,7 +61,6 @@ const makeSponsor = (overrides: Partial<Sponsor> = {}): Sponsor => ({
   name: 'The Octocat',
   avatarUrl: 'https://avatars.githubusercontent.com/u/583231',
   url: 'https://github.com/octocat',
-  tier: null,
   createdAt: '2025-01-01T00:00:00Z',
   isActive: false,
   type: 'User',
@@ -71,7 +70,6 @@ const makeSponsor = (overrides: Partial<Sponsor> = {}): Sponsor => ({
 const sponsorsData = (sponsors: Sponsor[]): GitHubSponsorsData => ({
   sponsors,
   totalCount: sponsors.length,
-  totalMonthlyIncome: 0,
 });
 
 /** HTML parsed into a detached element, so it can be queried like a page with JS off. */
@@ -332,7 +330,7 @@ describe('/sponsor server HTML', () => {
   });
 
   it('ships no benefits copy and no rates', async () => {
-    getGitHubSponsors.mockResolvedValue(sponsorsData([makeSponsor({ tier: null })]));
+    getGitHubSponsors.mockResolvedValue(sponsorsData([makeSponsor()]));
 
     const { root } = await routeHtml();
 
