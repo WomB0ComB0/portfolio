@@ -85,7 +85,9 @@
 
 ## Integration Points
 
-- **Firebase**: See `src/core/firebase.ts`, `src/core/auth.ts`, `src/core/db.ts` (Auth, Firestore).
+- **Firebase**: Auth in the browser (`src/core/auth.ts`, `src/core/firebase-auth.ts`); Firestore on
+  the server only, through the Admin SDK (`src/core/firebase-admin.ts`). `firestore.rules` denies
+  every client read and write.
 - **Stripe**: See `/api/webhook` (for Stripe webhooks), Stripe checkout utility is implemented but
   hidden in the provided files.
 - **Spotify**: See `src/lib/spotify.ts`, `/api/v1/now-playing`, `/api/v1/top-artists`,

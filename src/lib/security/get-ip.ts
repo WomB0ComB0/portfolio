@@ -35,6 +35,30 @@ const first = (value: string | string[] | null | undefined): string | undefined 
 };
 
 /**
+ * The client IP that the hosting layer reported, or undefined when it reported none. Same headers
+ * and order as {@link getClientIP}, without its 127.0.0.1 fallback, for callers that pass the IP
+ * on (the Sentry tunnel) and must send nothing rather than a made-up address.
+ *
+ * @param {Request | NextApiRequest} req - The incoming request object.
+ * @returns {string | undefined} The client IP, or undefined when no trusted header carries one.
+ */
+export function getTrustedClientIP(req: Request | NextApiRequest): string | undefined {
+  const headers =
+    req instanceof Request ? Object.fromEntries(req.headers) : (req.headers as Record<string, any>);
+
+  // Set by Vercel and the nginx config to the connecting client
+  const xr = first(headers['x-real-ip'] || headers['X-Real-IP']);
+  if (xr) return xr;
+
+  // Vercel-only, robust even behind another proxy
+  const xv = first(headers['x-vercel-forwarded-for'] || headers['X-Vercel-Forwarded-For']);
+  if (xv) return xv;
+
+  // Standard proxy chain header (get first IP in chain)
+  return first(headers['x-forwarded-for'] || headers['X-Forwarded-For']);
+}
+
+/**
  * Retrieves the originating client IP address from a request.
  * Priority order: X-Real-IP → X-Vercel-Forwarded-For → first X-Forwarded-For entry → 127.0.0.1.
  *
@@ -59,22 +83,7 @@ const first = (value: string | string[] | null | undefined): string | undefined 
  * @see https://github.com/WomB0ComB0/portfolio
  */
 export function getClientIP(req: Request | NextApiRequest): string {
-  const headers =
-    req instanceof Request ? Object.fromEntries(req.headers) : (req.headers as Record<string, any>);
-
-  // Set by Vercel and the nginx config to the connecting client
-  const xr = first(headers['x-real-ip'] || headers['X-Real-IP']);
-  if (xr) return xr;
-
-  // Vercel-only, robust even behind another proxy
-  const xv = first(headers['x-vercel-forwarded-for'] || headers['X-Vercel-Forwarded-For']);
-  if (xv) return xv;
-
-  // Standard proxy chain header (get first IP in chain)
-  const xff = first(headers['x-forwarded-for'] || headers['X-Forwarded-For']);
-  if (xff) return xff;
-
-  return '127.0.0.1';
+  return getTrustedClientIP(req) ?? '127.0.0.1';
 }
 
 /**

@@ -66,14 +66,6 @@ vi.mock('@/lib/observability/report', async (importOriginal) => ({
   reportApiFailure: vi.fn(),
   reportApiServerError: vi.fn(),
 }));
-vi.mock('firebase/firestore', () => ({
-  collection: vi.fn(),
-  getDocs: vi.fn(),
-  limit: vi.fn(),
-  orderBy: vi.fn(),
-  query: vi.fn(),
-}));
-vi.mock('@/core/firebase', () => ({ firestore: {} }));
 vi.mock('@/core/firebase-admin', () => {
   const batch = {
     create: (ref: { readonly path: string }, data: unknown) => {

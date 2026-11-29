@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 
+/**
+ * Client-safe exports only. Server modules (./firebase-admin, ./firebase-id-token) import
+ * 'server-only' and are imported by path, so a client component that imports this barrel never
+ * pulls the service-account loader into its bundle (or fails the build trying).
+ */
+
 export * from './auth';
-export * from './firebase';
-export * from './firebase-admin';
 export * from './store';

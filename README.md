@@ -348,11 +348,16 @@ so there is no `GET`.
   token; the sign-in check gives each post a `uid`, not spam resistance. The per-IP `guestbook`
   limit is the control against floods (while Redis is failing, the guard lets requests through and
   only the per-instance in-process limit applies).
-- **Firestore rules** (deployed in the Firebase console; not in this repo): the messages collection
-  `artifacts/{appId}/public/data/message` must allow public `read` (the page loader reads it with
-  the client SDK) and deny every client `create`, `update` and `delete`. Every other path,
-  `messagePoster` included, must deny clients both reads and writes. The Admin SDK ignores rules, so
-  the API still writes. If clients may write there, anyone can skip this API and its checks.
+- **Firestore rules** ([`firestore.rules`](firestore.rules), with [`firebase.json`](firebase.json)):
+  no client may read or write anything, signed in or not, the messages collection
+  `artifacts/{appId}/public/data/message` and `messagePoster` included. The page loader reads the
+  messages on the server and the API writes them, both with the Admin SDK, which ignores rules, so
+  listing the guestbook always goes through the page's cache and posting always goes through this
+  API and its checks. Locally, both need the `GCP_*` service account (or `FIRESTORE_EMULATOR_HOST`
+  pointing at a Firestore emulator). `bun run test:rules` runs `tests/rules` against the Firestore
+  emulator (firebase-tools, pinned in the script; the emulator needs Java 21), and CI runs it on
+  every pull request. Nothing deploys the rules automatically; deploy them by hand with
+  `firebase deploy --only firestore:rules --project <project-id>`.
 
 ---
 
@@ -396,19 +401,17 @@ Copy [`.env.example`](.env.example) to `.env.local`.
 
 ### Required Variables
 
-| Variable                            | Scope  | Description                                                                                                                                                  |
-| :---------------------------------- | :----- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CSRF_SECRET`                       | Server | Secret key for CSRF token signing                                                                                                                            |
-| `ADMIN_API_TOKEN`                   | Server | Bearer token for `/api/admin/ban` endpoints                                                                                                                  |
-| `BETTERSTACK_API_KEY`               | Server | Better Stack Uptime API key for `/api/status`                                                                                                                |
-| `NEXT_PUBLIC_SANITY_PROJECT_ID`     | Client | Sanity CMS project ID (`NEXT_PUBLIC_SANITY_DATASET` defaults to `production`)                                                                                |
-| `NEXT_PUBLIC_FIREBASE_*`            | Client | Firebase client config (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`, `MEASUREMENT_ID`)                         |
-| `GCP_*`                             | Server | GCP service account credentials (`GCP_PROJECT_ID`, `GCP_PRIVATE_KEY_ID`, `GCP_PRIVATE_KEY`, `GCP_CLIENT_EMAIL`, `GCP_CLIENT_ID`, `GCP_CLIENT_X509_CERT_URL`) |
-| `UPSTASH_REDIS_REST_URL`            | Server | Upstash Redis REST endpoint                                                                                                                                  |
-| `UPSTASH_REDIS_REST_TOKEN`          | Server | Upstash Redis REST token (read/write; never expose it as `NEXT_PUBLIC_`)                                                                                     |
-| `NEXT_PUBLIC_DISCORD_ID`            | Client | Discord user ID for Lanyard presence                                                                                                                         |
-| `NEXT_PUBLIC_LIVEBLOCKS_PUBLIC_KEY` | Client | Required by `src/env.ts` but not read by any code (no Liveblocks package is installed); any non-empty value passes                                           |
-| `NEXT_PUBLIC_SENTRY_DSN`            | Client | Sentry DSN. Only Vercel production and preview deployments report; local runs send nothing unless opted in (see `SENTRY_ENABLED` below)                      |
+| Variable                        | Scope  | Description                                                                                                                                                  |
+| :------------------------------ | :----- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADMIN_API_TOKEN`               | Server | Bearer token for `/api/admin/ban` endpoints                                                                                                                  |
+| `BETTERSTACK_API_KEY`           | Server | Better Stack Uptime API key for `/api/status`                                                                                                                |
+| `NEXT_PUBLIC_SANITY_PROJECT_ID` | Client | Sanity CMS project ID (`NEXT_PUBLIC_SANITY_DATASET` defaults to `production`)                                                                                |
+| `NEXT_PUBLIC_FIREBASE_*`        | Client | Firebase client config (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`, `MEASUREMENT_ID`)                         |
+| `GCP_*`                         | Server | GCP service account credentials (`GCP_PROJECT_ID`, `GCP_PRIVATE_KEY_ID`, `GCP_PRIVATE_KEY`, `GCP_CLIENT_EMAIL`, `GCP_CLIENT_ID`, `GCP_CLIENT_X509_CERT_URL`) |
+| `UPSTASH_REDIS_REST_URL`        | Server | Upstash Redis REST endpoint                                                                                                                                  |
+| `UPSTASH_REDIS_REST_TOKEN`      | Server | Upstash Redis REST token (read/write; never expose it as `NEXT_PUBLIC_`)                                                                                     |
+| `NEXT_PUBLIC_DISCORD_ID`        | Client | Discord user ID for Lanyard presence                                                                                                                         |
+| `NEXT_PUBLIC_SENTRY_DSN`        | Client | Sentry DSN. Only Vercel production and preview deployments report; local runs send nothing unless opted in (see `SENTRY_ENABLED` below)                      |
 
 `GCP_PROJECT_ID` is also the project whose Firebase ID tokens `POST /api/v1/messages` accepts, so it
 must name the same Firebase project as `NEXT_PUBLIC_FIREBASE_PROJECT_ID`. Verifying tokens needs
@@ -445,6 +448,7 @@ bun run lint:fix               # Apply Biome and Stylelint fixes
 bun run format                 # Format files with Prettier
 bun run type                   # Run TypeScript compiler check (tsc --noEmit)
 bun run test                   # Run unit tests via Vitest (vitest run)
+bun run test:rules             # Run the Firestore rules tests against the emulator (needs Java 21)
 bun run e2e:ci                 # Install Playwright browsers, then run the E2E suite in the chromium project
 bun run test:a11y              # Run the axe and keyboard spec against a production build (needs A11Y_BASE_URL)
 

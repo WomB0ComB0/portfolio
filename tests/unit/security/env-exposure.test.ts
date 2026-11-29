@@ -48,8 +48,6 @@ const PUBLIC_BY_DESIGN: ReadonlySet<string> = new Set([
   'NEXT_PUBLIC_FIREBASE_API_KEY',
   // Maps JavaScript API browser key, restricted by HTTP referrer.
   'NEXT_PUBLIC_GOOGLE_MAPS_API_KEY',
-  // Liveblocks public key, issued for use in the browser.
-  'NEXT_PUBLIC_LIVEBLOCKS_PUBLIC_KEY',
 ]);
 
 function isSecretLike(name: string): boolean {
@@ -161,7 +159,6 @@ PAYMENTS_WEBHOOK_SECRET=
   GCP_PRIVATE_KEY: \${{ secrets.GCP_PRIVATE_KEY }}
 NEXT_PUBLIC_SANITY_DATASET=production
 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=
-NEXT_PUBLIC_LIVEBLOCKS_PUBLIC_KEY=
 # never prefix these with NEXT_PUBLIC_
 `;
 

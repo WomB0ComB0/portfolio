@@ -38,6 +38,7 @@ import {
   SECURITY_HEADERS_SOURCE,
 } from './src/config/security-headers';
 import { buildSentryBuildOptions, shouldApplySentryConfig } from './src/config/sentry-build';
+import { serverActionAllowedOrigins } from './src/config/server-actions';
 import { SITEMAP_CDN_HEADERS, SITEMAP_SOURCE } from './src/config/sitemap-cache';
 import { env } from './src/env';
 
@@ -200,7 +201,11 @@ const config: NextConfig = {
     optimizeCss: true,
     inlineCss: true,
     serverActions: {
-      allowedOrigins: ['localhost:3000', process.env.NEXT_PUBLIC_APP_URL || ''],
+      // localhost:3000 in development only (src/config/server-actions.ts).
+      allowedOrigins: serverActionAllowedOrigins(
+        process.env.NODE_ENV,
+        process.env.NEXT_PUBLIC_APP_URL,
+      ),
       bodySizeLimit: '2mb',
     },
     webVitalsAttribution: ['CLS', 'LCP', 'TTFB', 'FCP', 'INP'],

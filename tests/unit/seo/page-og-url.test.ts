@@ -70,9 +70,7 @@ vi.mock('@/lib/sanity/loaders', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/sanity/loaders')>()),
   ...loaders,
 }));
-// Client modules with import-time side effects: Firebase starts (and rejects the missing API key)
-// for the sign-in and stats islands, and the map imports a stylesheet.
-vi.mock('@/core/firebase', () => ({ app: {}, auth: {}, firestore: {} }));
+// Client modules with import-time side effects: the map imports a stylesheet.
 vi.mock('@/app/(routes)/(main)/(personal)/places/_components/map', () => ({
   GoogleMaps: () => null,
 }));
