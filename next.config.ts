@@ -224,6 +224,13 @@ const config: NextConfig = {
         destination: '/media/:slug*',
         permanent: true,
       },
+      // The page is /sponsor, but GitHub's own sponsor URL is plural (github.com/sponsors/…), so
+      // visitors guess /sponsors. Matches /sponsors and /sponsors/ only, not paths below it.
+      {
+        source: '/sponsors',
+        destination: '/sponsor',
+        permanent: true,
+      },
     ];
   },
 
