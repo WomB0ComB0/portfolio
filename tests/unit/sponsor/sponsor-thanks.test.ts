@@ -30,7 +30,6 @@ const makeSponsor = (overrides: Partial<Sponsor> = {}): Sponsor => ({
   name: 'The Octocat',
   avatarUrl: 'https://avatars.githubusercontent.com/u/583231',
   url: 'https://github.com/octocat',
-  tier: { name: '$5 a month', monthlyPriceInDollars: 5 },
   createdAt: '2025-01-01T00:00:00Z',
   isActive: true,
   type: 'User',
@@ -40,7 +39,6 @@ const makeSponsor = (overrides: Partial<Sponsor> = {}): Sponsor => ({
 const data = (sponsors: Sponsor[]): GitHubSponsorsData => ({
   sponsors,
   totalCount: sponsors.length,
-  totalMonthlyIncome: 0,
 });
 
 describe('thanksOf', () => {

@@ -52,26 +52,16 @@ const SponsorEntitySchema = Schema.Struct({
 
 /**
  * @readonly
- * @description Effect Schema definition for a GitHub sponsor tier.
- * @private
- */
-const SponsorTierSchema = Schema.Struct({
-  name: Schema.String,
-  monthlyPriceInDollars: Schema.Number,
-  monthlyPriceInCents: Schema.Number,
-});
-
-/**
- * @readonly
  * @description
  * Effect Schema definition for a GitHub Sponsorship Node—an individual sponsorship of a maintainer.
+ * It holds no tier or price: the site shows who sponsors, never how much, so the query does not
+ * ask GitHub for amounts at all.
  * @private
  */
 const SponsorshipNodeSchema = Schema.Struct({
   // Nullable in GitHub's schema: it is null when the account can't be shown, e.g. one that was
   // deleted or suspended. One such node must not fail the decode of every other sponsor.
   sponsorEntity: Schema.NullOr(SponsorEntitySchema),
-  tier: Schema.optional(Schema.NullishOr(SponsorTierSchema)),
   createdAt: Schema.String,
   isActive: Schema.Boolean,
   privacyLevel: Schema.String,
@@ -126,11 +116,6 @@ export interface Sponsor {
   avatarUrl: string;
   /** URL to the sponsor's GitHub profile. */
   url: string;
-  /** The tier of sponsorship, or null if not recurring. */
-  tier: {
-    name: string;
-    monthlyPriceInDollars: number;
-  } | null;
   /** When the sponsorship started. */
   createdAt: string;
   /** Whether the sponsorship is currently active. */
@@ -140,20 +125,18 @@ export interface Sponsor {
 }
 
 /**
- * Data structure containing the fetched sponsors and aggregate information.
+ * Data structure containing the fetched sponsors and their count.
  *
  * @interface
  * @public
  * @property {Sponsor[]} sponsors - Array of sponsorships.
  * @property {number} totalCount - Total number of sponsors.
- * @property {number} totalMonthlyIncome - Total active monthly income in USD from sponsors.
  * @author Mike Odnis
  * @version 1.0.0
  */
 export interface GitHubSponsorsData {
   sponsors: Sponsor[];
   totalCount: number;
-  totalMonthlyIncome: number;
 }
 
 /**
@@ -178,9 +161,9 @@ interface CachedSponsors {
 }
 
 /**
- * In-memory state shared by every copy of this module in the process. Next bundles the /sponsor
- * page and /api/v1/github-sponsors separately, so a module-level variable would give each its own
- * cache and its own GitHub calls.
+ * In-memory state shared by every copy of this module in the process. Next can load a module more
+ * than once in one process (see {@link processGlobal}), so a module-level variable would give each
+ * copy its own cache and its own GitHub calls.
  */
 interface SponsorsCacheState {
   /** The last good answer per username. Failures are never stored. */
@@ -240,11 +223,6 @@ const GITHUB_GRAPHQL_QUERY = `
               url
             }
           }
-          tier {
-            name
-            monthlyPriceInDollars
-            monthlyPriceInCents
-          }
           createdAt
           isActive
           privacyLevel
@@ -267,9 +245,6 @@ function toSponsor(node: SponsorshipNode): Sponsor | null {
     name: entity.name ?? null,
     avatarUrl: entity.avatarUrl,
     url: entity.url,
-    tier: node.tier
-      ? { name: node.tier.name, monthlyPriceInDollars: node.tier.monthlyPriceInDollars }
-      : null,
     createdAt: node.createdAt,
     isActive: node.isActive,
     type: entity.__typename === 'Organization' ? 'Organization' : 'User',
@@ -315,12 +290,6 @@ async function fetchSponsorshipsPage(
   return response.data.user?.sponsorshipsAsMaintainer ?? null;
 }
 
-/** Sum of the monthly tiers of the active sponsors, in USD. */
-const monthlyIncome = (sponsors: readonly Sponsor[]): number =>
-  sponsors
-    .filter((sponsor) => sponsor.isActive)
-    .reduce((sum, sponsor) => sum + (sponsor.tier?.monthlyPriceInDollars ?? 0), 0);
-
 /** Every page of the user's sponsorships, straight from GitHub. Throws on any failed page. */
 async function fetchAllSponsors(username: string, token: string): Promise<GitHubSponsorsData> {
   let sponsors: readonly Sponsor[] = [];
@@ -342,7 +311,7 @@ async function fetchAllSponsors(username: string, token: string): Promise<GitHub
     after = page.pageInfo.endCursor;
   }
 
-  return { sponsors: [...sponsors], totalCount, totalMonthlyIncome: monthlyIncome(sponsors) };
+  return { sponsors: [...sponsors], totalCount };
 }
 
 /** Tags and groups the Sentry issue when GitHub can't be read. */
@@ -365,7 +334,6 @@ async function loadAndCache(
     logger.info('[GitHub Sponsors] Successfully fetched:', {
       totalSponsors: data.sponsors.length,
       activeSponsors: data.sponsors.filter((sponsor) => sponsor.isActive).length,
-      totalMonthlyIncome: `$${data.totalMonthlyIncome}`,
     });
     cache.results.set(username, { data, fetchedAt: Date.now() });
     return data;
@@ -397,7 +365,7 @@ function startLoad(
 /**
  * Fetches all sponsors from the GitHub Sponsors API for a given user.
  * Handles pagination to collect all sponsor records and caches results in memory for 1 hour,
- * once per server process: the page and the API route share the cache, and callers that arrive
+ * once per server process: every copy of this module shares the cache, and callers that arrive
  * while a fetch is in flight share that fetch. A fetch that outlives its caller's deadline still
  * fills the cache for the next one. Once a list has expired it is still returned at once while a
  * refresh runs in the background, and kept if that refresh fails, so a slow or failing GitHub
@@ -408,7 +376,7 @@ function startLoad(
  * @async
  * @public
  * @param {string} [username='WomB0ComB0'] - The GitHub username whose sponsors will be fetched.
- * @returns {Promise<GitHubSponsorsData>} Promise resolving to sponsor info, totals, and income.
+ * @returns {Promise<GitHubSponsorsData>} Promise resolving to the sponsors and their count.
  * @throws {Error} Throws if fetching or decoding sponsor API response fails.
  * @web
  * @author Mike Odnis
@@ -431,7 +399,7 @@ export async function getGitHubSponsors(
   const token = env.GITHUB_TOKEN;
   if (!token) {
     logger.warn('[GitHub Sponsors] No GITHUB_TOKEN found, returning empty sponsor list');
-    return { sponsors: [], totalCount: 0, totalMonthlyIncome: 0 };
+    return { sponsors: [], totalCount: 0 };
   }
 
   const load = cache.inflight.get(username) ?? startLoad(cache, username, token);
@@ -440,65 +408,4 @@ export async function getGitHubSponsors(
   // Stale while revalidating: the refresh keeps `cached` on failure, so it never rejects here.
   logger.info('[GitHub Sponsors] Returning expired data while refreshing');
   return cached.data;
-}
-
-/**
- * Gets only active GitHub sponsors for a user.
- * Internally calls {@link getGitHubSponsors}.
- *
- * @function
- * @async
- * @public
- * @param {string} [username='WomB0ComB0'] - GitHub username.
- * @returns {Promise<Sponsor[]>} Array of active sponsors.
- * @throws {Error} On API failure or decoding issue.
- * @web
- * @author Mike Odnis
- * @version 1.0.0
- * @see getGitHubSponsors
- * @example
- * const active = await getActiveSponsors('WomB0ComB0');
- * console.log(active.length);
- */
-export async function getActiveSponsors(username: string = 'WomB0ComB0'): Promise<Sponsor[]> {
-  const data = await getGitHubSponsors(username);
-  return data.sponsors.filter((sponsor) => sponsor.isActive);
-}
-
-/**
- * Gets active sponsors grouped by their tier for a user.
- *
- * @function
- * @async
- * @public
- * @param {string} [username='WomB0ComB0'] - GitHub username.
- * @returns {Promise<Map<string, Sponsor[]>>} Sponsors grouped by tier name.
- * @throws {Error} On API failure or decoding issue.
- * @web
- * @author Mike Odnis
- * @version 1.0.0
- * @see getGitHubSponsors
- * @example
- * const byTier = await getSponsorsByTier('WomB0ComB0');
- * for (const [tier, sponsors] of byTier.entries()) {
- *   console.log(tier, sponsors.length);
- * }
- */
-export async function getSponsorsByTier(
-  username: string = 'WomB0ComB0',
-): Promise<Map<string, Sponsor[]>> {
-  const data = await getGitHubSponsors(username);
-  const tierMap = new Map<string, Sponsor[]>();
-
-  data.sponsors
-    .filter((s) => s.isActive)
-    .forEach((sponsor) => {
-      const tierName = sponsor.tier?.name || 'One-time';
-      if (!tierMap.has(tierName)) {
-        tierMap.set(tierName, []);
-      }
-      tierMap.get(tierName)?.push(sponsor);
-    });
-
-  return tierMap;
 }
