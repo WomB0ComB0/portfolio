@@ -25,11 +25,11 @@
  * The text is stored as plain text, marked `plainText: true` so the loader never decodes it, using
  * the Admin SDK; then the page's cached list is expired, never dropped.
  *
- * The message collection is public (the page reads it with the client SDK, and Firestore rules
- * cannot hide one field), so the poster's uid is not on the message: it goes to a server-only
- * document with the same id under {@link POSTERS_COLLECTION_PATH}, outside `public/`, where the
- * rules deny clients everything (the Admin SDK ignores rules). Both are written in one batch, so
- * neither lands without the other.
+ * The message collection is what the /guestbook page lists, so the poster's uid is not on the
+ * message: it goes to a server-only document with the same id under
+ * {@link POSTERS_COLLECTION_PATH}, outside `public/`. The rules (firestore.rules) deny clients
+ * every read and write on both paths; the Admin SDK ignores rules. Both are written in one batch,
+ * so neither lands without the other.
  *
  * A post is stored once, however often it is sent. Both documents are written with create(), which
  * fails with ALREADY_EXISTS when its document is there, and then the stored message is answered:

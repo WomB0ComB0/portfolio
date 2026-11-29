@@ -348,11 +348,16 @@ so there is no `GET`.
   token; the sign-in check gives each post a `uid`, not spam resistance. The per-IP `guestbook`
   limit is the control against floods (while Redis is failing, the guard lets requests through and
   only the per-instance in-process limit applies).
-- **Firestore rules** (deployed in the Firebase console; not in this repo): the messages collection
-  `artifacts/{appId}/public/data/message` must allow public `read` (the page loader reads it with
-  the client SDK) and deny every client `create`, `update` and `delete`. Every other path,
-  `messagePoster` included, must deny clients both reads and writes. The Admin SDK ignores rules, so
-  the API still writes. If clients may write there, anyone can skip this API and its checks.
+- **Firestore rules** ([`firestore.rules`](firestore.rules), with [`firebase.json`](firebase.json)):
+  no client may read or write anything, signed in or not, the messages collection
+  `artifacts/{appId}/public/data/message` and `messagePoster` included. The page loader reads the
+  messages on the server and the API writes them, both with the Admin SDK, which ignores rules, so
+  listing the guestbook always goes through the page's cache and posting always goes through this
+  API and its checks. Locally, both need the `GCP_*` service account (or `FIRESTORE_EMULATOR_HOST`
+  pointing at a Firestore emulator). `bun run test:rules` runs `tests/rules` against the Firestore
+  emulator (firebase-tools, pinned in the script; the emulator needs Java 21), and CI runs it on
+  every pull request. Nothing deploys the rules automatically; deploy them by hand with
+  `firebase deploy --only firestore:rules --project <project-id>`.
 
 ---
 
@@ -443,6 +448,7 @@ bun run lint:fix               # Apply Biome and Stylelint fixes
 bun run format                 # Format files with Prettier
 bun run type                   # Run TypeScript compiler check (tsc --noEmit)
 bun run test                   # Run unit tests via Vitest (vitest run)
+bun run test:rules             # Run the Firestore rules tests against the emulator (needs Java 21)
 bun run e2e:ci                 # Install Playwright browsers, then run the E2E suite in the chromium project
 bun run test:a11y              # Run the axe and keyboard spec against a production build (needs A11Y_BASE_URL)
 

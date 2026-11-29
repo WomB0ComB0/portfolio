@@ -102,14 +102,6 @@ const h = vi.hoisted(() => {
   };
 });
 
-vi.mock('firebase/firestore', () => ({
-  collection: vi.fn(),
-  getDocs: vi.fn(),
-  limit: vi.fn(),
-  orderBy: vi.fn(),
-  query: vi.fn(),
-}));
-vi.mock('@/core/firebase', () => ({ firestore: {} }));
 vi.mock('@/core/firebase-admin', () => {
   const refOf = (collection: string, id: string): FakeRef => {
     const path = `${collection}/${id}`;

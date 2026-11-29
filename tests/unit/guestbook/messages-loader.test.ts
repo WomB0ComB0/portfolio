@@ -29,30 +29,23 @@
  * plain text (no marker) have the five basic entities decoded when read; message bodies and
  * plain-text records are never decoded.
  *
- * Firestore and the Admin SDK are mocked: nothing here reads or writes the real guestbook.
+ * The page reads with the Admin SDK on the server, like the API writes: the rules
+ * (firestore.rules) deny every client read. The Admin SDK is mocked: nothing here reads or writes
+ * the real guestbook.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
+  /** The Admin SDK query's get(): the page's read. */
   getDocs: vi.fn(),
-  limit: vi.fn((count: number) => ({ limit: count })),
-  orderBy: vi.fn((field: string, direction: string) => ({ orderBy: [field, direction] })),
-  query: vi.fn((...parts: unknown[]) => ({ query: parts })),
-  collection: vi.fn((_db: unknown, path: string) => ({ path })),
+  /** Each read's query, as the loader built it: collection path, orderBy and limit. */
+  reads: [] as Array<{ path: string; orderBy?: [string, string]; limit?: number }>,
   create: vi.fn(),
   commit: vi.fn(),
   report: vi.fn(),
 }));
 
-vi.mock('firebase/firestore', () => ({
-  collection: h.collection,
-  getDocs: h.getDocs,
-  limit: h.limit,
-  orderBy: h.orderBy,
-  query: h.query,
-}));
-vi.mock('@/core/firebase', () => ({ firestore: { kind: 'test-firestore' } }));
 vi.mock('@/core/firebase-admin', () => {
   const batch = {
     create: (ref: { readonly path: string }, data: unknown) => {
@@ -61,9 +54,19 @@ vi.mock('@/core/firebase-admin', () => {
     },
     commit: h.commit,
   };
+  const queryOf = (read: (typeof h.reads)[number]) => ({
+    orderBy: (field: string, direction: string) =>
+      queryOf({ ...read, orderBy: [field, direction] }),
+    limit: (count: number) => queryOf({ ...read, limit: count }),
+    get: () => {
+      h.reads.push(read);
+      return h.getDocs();
+    },
+  });
   return {
     adminDb: {
       collection: (path: string) => ({
+        ...queryOf({ path }),
         doc: (id = 'new-doc') => ({ id, path: `${path}/${id}` }),
       }),
       batch: () => batch,
@@ -128,6 +131,7 @@ const flush = async () => {
 beforeEach(() => {
   resetGuestbookCache();
   vi.clearAllMocks();
+  h.reads.length = 0;
   h.commit.mockResolvedValue([]);
 });
 
@@ -136,7 +140,7 @@ afterEach(() => {
 });
 
 describe('loadGuestbook', () => {
-  it('loads every message, newest first, well past the old limit of 50', async () => {
+  it('loads every message with the Admin SDK, newest first, well past the old limit of 50', async () => {
     h.getDocs.mockResolvedValueOnce(snapshot(docs(60)));
 
     const load = await loadGuestbook();
@@ -144,14 +148,15 @@ describe('loadGuestbook', () => {
     expect(load.state).toBe('ready');
     expect(load.messages).toHaveLength(60);
     expect(load.truncated).toBe(false);
-    expect(h.collection).toHaveBeenCalledWith(
-      { kind: 'test-firestore' },
-      'artifacts/test-app/public/data/message',
-    );
     expect(MESSAGES_COLLECTION_PATH).toBe('artifacts/test-app/public/data/message');
-    expect(h.orderBy).toHaveBeenCalledWith('createdAt', 'desc');
     // One past the cap, so the loader can tell a full guestbook from a cut one.
-    expect(h.limit).toHaveBeenCalledWith(GUESTBOOK_MESSAGE_CAP + 1);
+    expect(h.reads).toEqual([
+      {
+        path: 'artifacts/test-app/public/data/message',
+        orderBy: ['createdAt', 'desc'],
+        limit: GUESTBOOK_MESSAGE_CAP + 1,
+      },
+    ]);
   });
 
   it('stops at the 500-message safety cap and says the list was cut', async () => {

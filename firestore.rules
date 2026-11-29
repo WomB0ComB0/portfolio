@@ -1,0 +1,23 @@
+rules_version = '2';
+
+// CI tests this file against the emulator (tests/rules/firestore.rules.test.ts, run with
+// `bun run test:rules`) but never deploys it. To deploy:
+//   firebase deploy --only firestore:rules --project <project-id>
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // No client may read or write anything, signed in or not. The site's server is the only
+    // reader and writer, through the Admin SDK, which bypasses these rules:
+    // - artifacts/<appId>/public/data/message/<id>: the guestbook. The /guestbook page lists it on
+    //   the server (src/lib/guestbook/messages.ts) from a per-instance cache, so however many
+    //   people load the page, Firestore is read about once per cache TTL. The messages API stores
+    //   posts after checking the poster and the text, behind its per-IP rate limit.
+    // - artifacts/<appId>/private/data/messagePoster/<id>: who posted each message, for moderation.
+    // A direct client read would skip that cache and bill every document it returns to the
+    // project; a direct write would skip the API's checks.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

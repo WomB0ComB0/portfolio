@@ -19,8 +19,10 @@ import 'server-only';
 /**
  * @file The guestbook's messages on the server, read by the /guestbook page (the API only posts).
  *
- * - Source: the Firestore collection the guestbook has always used, read with the Firebase JS
- *   SDK's public read (no credentials), newest first.
+ * - Source: the Firestore collection the guestbook has always used, read on the server with the
+ *   Admin SDK (src/core/firebase-admin.ts), newest first. The security rules (firestore.rules)
+ *   deny every client read and write, so this cached server read is the only way to list the
+ *   guestbook: nobody can page through it straight from Firestore, billed per document.
  * - Every message is listed, up to a safety cap of {@link GUESTBOOK_MESSAGE_CAP}. The query asks
  *   for one more than the cap, so the page can say when it shows only the newest 500 instead of
  *   silently dropping the rest (at about 500 bytes of HTML a row, 500 rows are ~250 kB before
@@ -45,11 +47,10 @@ import 'server-only';
  *   ./limits.ts, so no stored record, however it got there, can make a row huge.
  */
 
-import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { cache } from 'react';
 
 import { config } from '@/config';
-import { firestore } from '@/core/firebase';
+import { adminDb } from '@/core/firebase-admin';
 import { DeadlineError, withDeadline } from '@/lib/async/deadline';
 import { processGlobal, resetProcessGlobal } from '@/lib/cache/process-global';
 import { createStaleCache, type StaleCache, type StaleCacheResult } from '@/lib/cache/stale-cache';
@@ -77,7 +78,7 @@ export const GUESTBOOK_DEADLINE_MS = 5_000;
  */
 export const GUESTBOOK_LOAD_TIMEOUT_MS = 20_000;
 
-/** Where the guestbook's messages live (reads here; the API writes there with the Admin SDK). */
+/** Where the guestbook's messages live. Read here and written by the API, with the Admin SDK. */
 export const MESSAGES_COLLECTION_PATH = `artifacts/${config.firebase.appId}/public/data/message`;
 
 const CACHE_NAME = 'guestbook.messages';
@@ -107,13 +108,11 @@ export function toGuestbookMessage(
 }
 
 async function fetchFromFirestore(): Promise<GuestbookMessages> {
-  const snapshot = await getDocs(
-    query(
-      collection(firestore, MESSAGES_COLLECTION_PATH),
-      orderBy('createdAt', 'desc'),
-      limit(GUESTBOOK_MESSAGE_CAP + 1),
-    ),
-  );
+  const snapshot = await adminDb
+    .collection(MESSAGES_COLLECTION_PATH)
+    .orderBy('createdAt', 'desc')
+    .limit(GUESTBOOK_MESSAGE_CAP + 1)
+    .get();
   const messages = snapshot.docs
     .map((doc) => toGuestbookMessage(doc.id, doc.data()))
     .filter((message): message is GuestbookMessage => message !== null);
