@@ -455,7 +455,7 @@ npx fallow                     # Review unused code, duplication and complexity
 bun run analyze:cycles         # Check circular imports
 bun audit                      # Audit the lockfile; does not install or change dependencies
 bun run audit                  # Fail on high/critical advisories (used by build)
-bun run scripts:check-unused   # Legacy dependency-usage report
+bun run scripts:check-unused   # Legacy dependency-usage report (git-ignored JSON in scripts/out)
 bun run gen                    # Regenerate GitHub schema types from the installed schema package
 bun run scripts:copyright      # Add or repair source license headers
 bun run scripts:copyright:check # Check headers without writing

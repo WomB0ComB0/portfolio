@@ -96,6 +96,14 @@ swe-worker-*.js
 /playwright/.auth
 /playwright/screenshots
 
+# Script output. Only the package-size tiers from scripts/package-cost.ts are tracked, because
+# next.config.ts reads high.json and medium.json. Reports from scripts/check-unused.ts list
+# absolute paths on the machine that ran them, so they stay local.
+/scripts/out/*
+!/scripts/out/high.json
+!/scripts/out/medium.json
+!/scripts/out/low.json
+
 # bun.lock (text lockfile) is committed for reproducible CI installs — do NOT ignore it.
 # bun.lockb (binary) and yarn.lock remain ignored; this project uses the text bun.lock.
 yarn.lock
