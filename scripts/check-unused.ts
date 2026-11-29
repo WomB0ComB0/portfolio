@@ -12,7 +12,6 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import depcheck from 'depcheck';
 import type { PackageJson } from 'type-fest';
-import { formatWithBiome } from './format-with-biome';
 
 // Optional Bun shell (used only if available)
 let bun$: ((strings: TemplateStringsArray, ...expr: any[]) => Promise<any>) | null = null;
@@ -196,7 +195,8 @@ const outputs = {
   },
 };
 
-// The full report, then the individual files (overwritten if they exist)
+// The full report, then the individual files (overwritten if they exist). They are git-ignored:
+// depcheck reports absolute file paths, so they only make sense on the machine that ran this.
 const reports: ReadonlyArray<readonly [file: string, data: unknown]> = [
   [path.join(OUT_DIR, 'dependencies-report.json'), outputs],
   [path.join(OUT_DIR, 'unused-dependencies.json'), outputs.unusedDependencies],
@@ -207,13 +207,6 @@ const reports: ReadonlyArray<readonly [file: string, data: unknown]> = [
 for (const [file, data] of reports) {
   await writeJsonAtomic(file, data);
 }
-
-// `bun run lint` checks these tracked files with `biome ci`, which joins short arrays onto one line
-// and wants a trailing newline; JSON.stringify does neither.
-formatWithBiome(
-  reports.map(([file]) => file),
-  rootDir,
-);
 
 console.log('\nDependency check complete. Reports written to:', OUT_DIR);
 console.log(outputs.summary);
