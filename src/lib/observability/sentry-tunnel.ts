@@ -37,6 +37,7 @@
  */
 
 import { suppressTracing } from '@sentry/nextjs';
+import { getTrustedClientIP } from '@/lib/security/get-ip';
 
 /** Public path where the browser SDK sends Sentry envelopes. */
 export const SENTRY_TUNNEL_PATH = '/monitoring';
@@ -55,12 +56,6 @@ export const BODY_READ_TIMEOUT_MS = 5_000;
 
 /** Maximum time allowed for the upstream `fetch` to Sentry's ingest API. */
 export const FORWARD_TIMEOUT_MS = 10_000;
-
-const FORWARDED_CLIENT_IP_HEADERS = [
-  'cf-connecting-ip',
-  'x-vercel-forwarded-for',
-  'x-forwarded-for',
-] as const;
 
 const FORWARDED_CLIENT_HEADERS = [
   'user-agent',
@@ -272,14 +267,16 @@ function buildForwardHeaders(request: Request): Record<string, string> {
     'Content-Type': 'application/x-sentry-envelope',
   };
 
-  const clientIp = FORWARDED_CLIENT_IP_HEADERS.map((name) => request.headers.get(name)).find(
-    (value): value is string => Boolean(value),
-  );
+  // Only the IP the hosting layer reported (getTrustedClientIP, as the API guard uses), and only
+  // as X-Sentry-Forwarded-For; the raw IP headers are not copied upstream. The site is not behind
+  // Cloudflare, so a CF-Connecting-IP on the request was set by the browser and is ignored: a
+  // visitor must not choose the IP Sentry sees for their events.
+  const clientIp = getTrustedClientIP(request);
   if (clientIp) {
     headers['X-Sentry-Forwarded-For'] = clientIp;
   }
 
-  for (const name of [...FORWARDED_CLIENT_IP_HEADERS, ...FORWARDED_CLIENT_HEADERS]) {
+  for (const name of FORWARDED_CLIENT_HEADERS) {
     const value = request.headers.get(name);
     if (value) {
       headers[name] = value;

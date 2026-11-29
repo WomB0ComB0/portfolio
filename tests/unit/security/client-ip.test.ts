@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { getClientIP } from '@/lib/security/get-ip';
+import { getClientIP, getTrustedClientIP } from '@/lib/security/get-ip';
 
 const request = (headers: Record<string, string>) =>
   new Request('https://mikeodnis.dev/api/health', { headers });
@@ -48,5 +48,24 @@ describe('getClientIP', () => {
 
   it('accepts Node-style header objects', () => {
     expect(getClientIP({ headers: { 'x-real-ip': '203.0.113.7' } } as never)).toBe('203.0.113.7');
+  });
+});
+
+describe('getTrustedClientIP', () => {
+  it('reads the same headers in the same order as getClientIP', () => {
+    expect(
+      getTrustedClientIP(request({ 'x-real-ip': '203.0.113.7', 'x-forwarded-for': '192.0.2.1' })),
+    ).toBe('203.0.113.7');
+    expect(getTrustedClientIP(request({ 'x-vercel-forwarded-for': '198.51.100.1' }))).toBe(
+      '198.51.100.1',
+    );
+    expect(getTrustedClientIP(request({ 'x-forwarded-for': '192.0.2.1, 10.0.0.1' }))).toBe(
+      '192.0.2.1',
+    );
+  });
+
+  it('answers undefined, not 127.0.0.1, when no trusted header carries an IP', () => {
+    expect(getTrustedClientIP(request({}))).toBeUndefined();
+    expect(getTrustedClientIP(request({ 'cf-connecting-ip': '198.51.100.99' }))).toBeUndefined();
   });
 });

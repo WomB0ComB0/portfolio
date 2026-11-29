@@ -112,10 +112,56 @@ describe('forwardSentryTunnelRequest', () => {
     expect(init?.headers).toEqual({
       'Content-Type': 'application/x-sentry-envelope',
       'X-Sentry-Forwarded-For': '203.0.113.9',
-      'x-vercel-forwarded-for': '203.0.113.9',
       'user-agent': 'TestBrowser/1.0',
       origin: 'https://mikeodnis.dev',
     });
+  });
+
+  /** The headers the tunnel sends upstream for a valid envelope with these request headers. */
+  async function forwardedHeaders(requestHeaders: Record<string, string>) {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'));
+    const request = new Request('https://mikeodnis.dev/monitoring', {
+      method: 'POST',
+      headers: requestHeaders,
+      body: validEnvelope,
+    });
+    await forwardSentryTunnelRequest(request, { allowedDsns: [ALLOWED_DSN], fetchImpl });
+    return fetchImpl.mock.calls[0]?.[1]?.headers as Record<string, string>;
+  }
+
+  it("ignores a client-sent CF-Connecting-IP: Sentry sees the hosting layer's IP", async () => {
+    // The site is served by Vercel with no Cloudflare in front, so the browser set this header.
+    const headers = await forwardedHeaders({
+      'cf-connecting-ip': '198.51.100.66',
+      'x-real-ip': '203.0.113.9',
+      'x-vercel-forwarded-for': '203.0.113.9',
+      'x-forwarded-for': '203.0.113.9',
+    });
+
+    expect(headers['X-Sentry-Forwarded-For']).toBe('203.0.113.9');
+    expect(Object.values(headers)).not.toContain('198.51.100.66');
+    // Only X-Sentry-Forwarded-For carries the IP; the raw IP headers stay behind.
+    expect(Object.keys(headers).map((name) => name.toLowerCase())).toEqual(
+      expect.not.arrayContaining([
+        'cf-connecting-ip',
+        'x-real-ip',
+        'x-vercel-forwarded-for',
+        'x-forwarded-for',
+      ]),
+    );
+  });
+
+  it('takes the first X-Forwarded-For entry when it is the only IP header', async () => {
+    const headers = await forwardedHeaders({ 'x-forwarded-for': '203.0.113.9, 10.0.0.1' });
+
+    expect(headers['X-Sentry-Forwarded-For']).toBe('203.0.113.9');
+  });
+
+  it('forwards no client IP when only a client-sent CF-Connecting-IP is present', async () => {
+    const headers = await forwardedHeaders({ 'cf-connecting-ip': '198.51.100.66' });
+
+    expect(headers).not.toHaveProperty('X-Sentry-Forwarded-For');
+    expect(Object.values(headers)).not.toContain('198.51.100.66');
   });
 
   it('returns 500 when no allowed DSNs are configured', async () => {
