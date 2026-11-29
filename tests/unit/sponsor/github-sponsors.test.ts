@@ -18,7 +18,8 @@
 /**
  * @file getGitHubSponsors against a stubbed GitHub GraphQL endpoint, through the real fetcher and
  * schema. A sponsorship whose account GitHub won't show (`sponsorEntity: null`) is left out
- * instead of failing the whole list. The query asks for no tier or price, and the result carries
+ * instead of failing the whole list. Only public sponsorships are asked for, and a private one
+ * GitHub sends anyway is left out. The query asks for no tier or price, and the result carries
  * none. The one-hour cache lives once per process: a second copy of the module (Next can load one
  * more than once) answers from it, callers share a fetch in flight, and a fetch that outlives its
  * caller's deadline still fills the cache. An expired list is served at once while it refreshes
@@ -162,6 +163,40 @@ const queryOf = (fetchMock: ReturnType<typeof stubGitHub>): string => {
   const body = JSON.parse(new TextDecoder().decode(init?.body as Uint8Array)) as { query: string };
   return body.query;
 };
+
+describe('getGitHubSponsors privacy', () => {
+  it('asks GitHub for public sponsorships only', async () => {
+    const fetchMock = stubGitHub(sponsorshipsPage([sponsorshipNode('octocat')]));
+
+    await getGitHubSponsors();
+
+    expect(queryOf(fetchMock)).toMatch(/\bincludePrivate:\s*false\b/);
+  });
+
+  it('leaves out a sponsorship that is not public, even when GitHub returns one', async () => {
+    stubGitHub(
+      sponsorshipsPage([
+        sponsorshipNode('octocat'),
+        sponsorshipNode('private-sponsor', { privacyLevel: 'PRIVATE' }),
+        sponsorshipNode('unknown-privacy', { privacyLevel: 'SOMETHING_NEW' }),
+        sponsorshipNode('former', { isActive: false }),
+      ]),
+    );
+
+    const data = await getGitHubSponsors();
+
+    expect(loginsOf(data)).toEqual(['octocat', 'former']);
+    expect(JSON.stringify(data)).not.toMatch(/private-sponsor|unknown-privacy/);
+    // The guard tripping is logged where production keeps it, as a count, never with a login.
+    const logged = JSON.stringify([
+      vi.mocked(console.error).mock.calls,
+      vi.mocked(console.warn).mock.calls,
+      vi.mocked(console.log).mock.calls,
+    ]);
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).toMatch(/private sponsorships/);
+    expect(logged).not.toMatch(/private-sponsor|unknown-privacy/);
+  });
+});
 
 describe('getGitHubSponsors amounts', () => {
   it('asks GitHub for no tier or price', async () => {

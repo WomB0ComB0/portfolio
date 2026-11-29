@@ -130,7 +130,8 @@ export interface Sponsor {
  * @interface
  * @public
  * @property {Sponsor[]} sponsors - Array of sponsorships.
- * @property {number} totalCount - Total number of sponsors.
+ * @property {number} totalCount - GitHub's count of the public sponsorships the query matched,
+ * including any that cannot be listed.
  * @author Mike Odnis
  * @version 1.0.0
  */
@@ -233,11 +234,19 @@ const GITHUB_GRAPHQL_QUERY = `
 `;
 
 /**
- * The node as a Sponsor, or null when GitHub sent no account to show: a null `sponsorEntity`
- * (a deleted or suspended sponsor) or one without a login, avatar or profile URL. Such an entry
- * has nothing to link to or key on.
+ * Whether the sponsor made this sponsorship public. The query already asks GitHub for public
+ * sponsorships only (`includePrivate: false`); checking each node as well keeps a private sponsor
+ * off the page even if that argument changes. Anything but `PUBLIC` counts as private.
+ */
+const isPublicSponsorship = (node: SponsorshipNode): boolean => node.privacyLevel === 'PUBLIC';
+
+/**
+ * The node as a Sponsor, or null when it must not or cannot be shown: a private sponsorship, a
+ * null `sponsorEntity` (a deleted or suspended sponsor) or one without a login, avatar or profile
+ * URL. The last two have nothing to link to or key on.
  */
 function toSponsor(node: SponsorshipNode): Sponsor | null {
+  if (!isPublicSponsorship(node)) return null;
   const entity = node.sponsorEntity;
   if (!entity?.login || !entity.avatarUrl || !entity.url) return null;
   return {
@@ -251,15 +260,30 @@ function toSponsor(node: SponsorshipNode): Sponsor | null {
   };
 }
 
-/** The page's sponsors that can be shown; the rest are logged and left out. */
+/**
+ * The page's sponsors that may and can be shown. The rest are left out and logged as counts only,
+ * never with a login. A private sponsorship should never arrive, since the query asks for public
+ * ones only, so one that does is logged as an error: the only level production logs keep.
+ */
 function listableSponsors(nodes: readonly SponsorshipNode[]): Sponsor[] {
+  const privateCount = nodes.filter((node) => !isPublicSponsorship(node)).length;
   const sponsors = nodes.flatMap((node) => {
     const sponsor = toSponsor(node);
     return sponsor ? [sponsor] : [];
   });
-  const skipped = nodes.length - sponsors.length;
-  if (skipped > 0) {
-    logger.warn('[GitHub Sponsors] Skipped sponsorships with no account to show', { skipped });
+  const noAccountCount = nodes.length - privateCount - sponsors.length;
+  if (privateCount > 0) {
+    logger.error(
+      '[GitHub Sponsors] Left out private sponsorships GitHub sent for a public-only query',
+      {
+        private: privateCount,
+      },
+    );
+  }
+  if (noAccountCount > 0) {
+    logger.warn('[GitHub Sponsors] Skipped sponsorships with no account to show', {
+      skipped: noAccountCount,
+    });
   }
   return sponsors;
 }
