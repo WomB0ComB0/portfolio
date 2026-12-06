@@ -27,6 +27,17 @@ const portfolioMediaProjection = `media[]{
 }`;
 
 /**
+ * A place's clips, as the media above reads a video. Only each file's URL and type are read, so an
+ * upload's original filename never reaches the page.
+ */
+const placeVideosProjection = `videos[_type == "portfolioVideo"]{
+  _key, _type, title, caption, externalUrl, poster,
+  "file": file.asset->{url, mimeType},
+  "captionsFile": captionsFile.asset->{url, mimeType},
+  captionsLanguage, captionsLabel
+}`;
+
+/**
  * A multi-repository project's parts and their lead sentence, identical in every project query.
  * The page link stays an id (project._ref, no ->): the page resolves it against the project list
  * it already loads, so an unpublished or deleted project simply gives no link.
@@ -275,6 +286,7 @@ export const placesQuery = `
     startDate,
     endDate,
     photos,
+    ${placeVideosProjection},
     order,
     featured
   }

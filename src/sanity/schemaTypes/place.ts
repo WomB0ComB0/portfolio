@@ -107,6 +107,14 @@ export const placeType = defineType({
       ],
     }),
     defineField({
+      name: 'videos',
+      title: 'Videos',
+      type: 'array',
+      description:
+        'Short clips, shown under the photos. Upload them muted, with their metadata removed (time, device, location) and a neutral filename.',
+      of: [{ type: 'portfolioVideo' }],
+    }),
+    defineField({
       name: 'order',
       title: 'Display Order',
       type: 'number',

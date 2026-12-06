@@ -192,6 +192,21 @@ const portfolioMediaValue = Schema.Unknown.pipe(
   }),
 );
 
+export type PortfolioVideoItem = Extract<PortfolioMediaItem, { _type: 'portfolioVideo' }>;
+
+/** A place's clips: its readable videos, each checked as project media is (a bad one drops alone). */
+export function portfolioVideosOf(value: unknown): readonly PortfolioVideoItem[] {
+  return portfolioMediaOf(value).filter(
+    (item): item is PortfolioVideoItem => item._type === 'portfolioVideo',
+  );
+}
+const portfolioVideosValue = Schema.Unknown.pipe(
+  Schema.decodeTo(Schema.Array(Schema.toType(PortfolioVideoSchema)), {
+    decode: SchemaGetter.transform(portfolioVideosOf),
+    encode: SchemaGetter.passthrough(),
+  }),
+);
+
 /** Legacy GROQ booleans may be missing or null; both mean the unchecked default. */
 const NullableBooleanDefaultFalse = Schema.optional(Schema.NullOr(Schema.Boolean)).pipe(
   Schema.decodeTo(Schema.Boolean, {
@@ -409,6 +424,7 @@ export const PlaceSchema = Schema.Struct({
   startDate: Schema.optional(LenientSanityDateSchema),
   endDate: Schema.optional(LenientSanityDateSchema),
   photos: Schema.optional(Schema.Union([Schema.Array(SanityImageSchema), Schema.Null])),
+  videos: Schema.optional(portfolioVideosValue),
   order: Schema.Number,
   featured: Schema.Boolean,
 });
