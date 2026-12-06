@@ -18,6 +18,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { JSX } from 'react';
 import { NOT_FOUND_METADATA } from '@/app/(routes)/not-found';
+import { PortfolioMedia } from '@/components/portfolio-media';
 import { reportApiFailure } from '@/lib/observability/report';
 import { urlFor } from '@/lib/sanity/client';
 import type { Place } from '@/lib/sanity/loaders';
@@ -107,8 +108,8 @@ const viewerPhotos = (place: Place): ViewerPhoto[] =>
   });
 
 /**
- * A place in full: its summary, then its photos, or an empty state with a map link when it has
- * none. An unknown id answers 404, as does a visit that may still be on (the owner's rule: past
+ * A place in full: its summary, then its photos and its videos (native players, nothing autoplays),
+ * or an empty state with a map link when it has neither. An unknown id answers 404, as does a visit that may still be on (the owner's rule: past
  * visits only), and a Sanity outage with nothing cached reaches the shell's error boundary.
  */
 export default async function PlacePage({ params }: PlacePageProps): Promise<JSX.Element> {
@@ -117,6 +118,7 @@ export default async function PlacePage({ params }: PlacePageProps): Promise<JSX
   if (!place) notFound();
 
   const photos = viewerPhotos(place);
+  const videos = place.videos ?? [];
 
   return (
     <PlaceSummary
@@ -126,10 +128,13 @@ export default async function PlacePage({ params }: PlacePageProps): Promise<JSX
       startDate={place.startDate}
       endDate={place.endDate}
     >
-      {photos.length === 0 ? (
+      {photos.length === 0 && videos.length === 0 ? (
         <PlacePhotosEmptyState latitude={place.latitude} longitude={place.longitude} />
       ) : (
-        <PlacePhotoViewer photos={photos} placeName={place.name} />
+        <div className="flex min-w-0 flex-col gap-10">
+          {photos.length > 0 && <PlacePhotoViewer photos={photos} placeName={place.name} />}
+          <PortfolioMedia id="place-videos" media={videos} title="Videos" />
+        </div>
       )}
     </PlaceSummary>
   );

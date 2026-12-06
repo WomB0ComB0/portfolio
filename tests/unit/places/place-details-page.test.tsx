@@ -101,7 +101,39 @@ const describedPlace = makePlace({
   ],
 });
 
-const PLACES: readonly Place[] = [quietPlace, photographedPlace, describedPlace];
+const CLIP_URL = `https://cdn.sanity.io/files/test/test/${'b'.repeat(40)}.mp4`;
+const clip = {
+  _key: 'clip',
+  _type: 'portfolioVideo' as const,
+  title: 'Walking into the keynote hall',
+  file: { url: CLIP_URL, mimeType: 'video/mp4' },
+};
+
+/** Photos and a clip: the clip plays under the viewer. */
+const filmedPlace = makePlace({
+  name: 'Filmed Place',
+  description: FULL_DESCRIPTION,
+  category: 'Conference',
+  photos: [image('f', 'image-f-1600x1200-jpg')],
+  videos: [clip],
+});
+
+/** A clip and no photos: the clip stands in for the empty state. */
+const clipOnlyPlace = makePlace({
+  name: 'Clip Only Place',
+  description: FULL_DESCRIPTION,
+  category: 'Conference',
+  photos: null,
+  videos: [clip],
+});
+
+const PLACES: readonly Place[] = [
+  quietPlace,
+  photographedPlace,
+  describedPlace,
+  filmedPlace,
+  clipOnlyPlace,
+];
 
 const paramsOf = (placeId: string) => ({ params: Promise.resolve({ placeId }) });
 
@@ -415,5 +447,45 @@ describe('place page metadata', () => {
       context: 'build place page metadata',
       level: 'warning',
     });
+  });
+});
+
+describe('place videos', () => {
+  const videoNamed = (name: string): HTMLVideoElement => {
+    const video = screen.getByLabelText(name);
+    expect(video.tagName).toBe('VIDEO');
+    return video as HTMLVideoElement;
+  };
+
+  it('plays each clip under the photo viewer, from its file, without autoplay', async () => {
+    await renderPage(filmedPlace._id);
+
+    const viewer = document.querySelector('[data-place-photo-viewer]');
+    const section = screen.getByRole('region', { name: 'Videos' });
+    expect(viewer).not.toBeNull();
+    // The clips come after the viewer, in reading order as on screen.
+    expect(viewer?.compareDocumentPosition(section)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const video = within(section).getByLabelText('Walking into the keynote hall');
+    expect(video).toBe(videoNamed('Walking into the keynote hall'));
+    expect(video.querySelector('source')?.getAttribute('src')).toBe(CLIP_URL);
+    expect(video.querySelector('source')?.getAttribute('type')).toBe('video/mp4');
+    expect(video).toHaveAttribute('controls');
+    expect(video).toHaveAttribute('preload', 'none');
+    expect(video).not.toHaveAttribute('autoplay');
+  });
+
+  it('shows a place with clips and no photos without the empty state or the viewer', async () => {
+    await renderPage(clipOnlyPlace._id);
+
+    expect(videoNamed('Walking into the keynote hall')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'No photos yet' })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-place-photo-viewer]')).toBeNull();
+  });
+
+  it('adds no Videos section to a place without clips', async () => {
+    await renderPage(photographedPlace._id);
+
+    expect(screen.queryByRole('region', { name: 'Videos' })).not.toBeInTheDocument();
+    expect(document.querySelector('video')).toBeNull();
   });
 });

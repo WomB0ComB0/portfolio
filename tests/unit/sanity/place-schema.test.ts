@@ -72,3 +72,40 @@ describe('PlaceSchema dates', () => {
     expect(() => decodePlace({ ...basePlace, startDate: 20260519 })).toThrow();
   });
 });
+
+const SHA = 'a'.repeat(40);
+const clip = (key: string, overrides: Record<string, unknown> = {}) => ({
+  _key: key,
+  _type: 'portfolioVideo',
+  title: `Clip ${key}`,
+  file: { url: `https://cdn.sanity.io/files/proj/production/${SHA}.mp4`, mimeType: 'video/mp4' },
+  ...overrides,
+});
+
+describe('PlaceSchema videos', () => {
+  it('keeps readable clips, in Studio order', () => {
+    const place = decodePlace({ ...basePlace, videos: [clip('v1'), clip('v2')] });
+    expect(place.videos?.map((video) => video.title)).toEqual(['Clip v1', 'Clip v2']);
+  });
+
+  it('drops each broken clip alone, keeping the place and its other clips', () => {
+    const place = decodePlace({
+      ...basePlace,
+      videos: [
+        clip('ok'),
+        clip('foreign', { file: { url: 'https://example.com/clip.mp4', mimeType: 'video/mp4' } }),
+        clip('untitled', { title: '   ' }),
+        clip('both', { externalUrl: 'https://example.com/watch' }),
+        clip('ok'),
+        { _key: 'photo', _type: 'portfolioPhoto', alt: 'Not a clip', image: {} },
+        clip('after'),
+      ],
+    });
+    expect(place.videos?.map((video) => video._key)).toEqual(['ok', 'after']);
+  });
+
+  it('reads a missing field as absent and null as no clips', () => {
+    expect(decodePlace(basePlace).videos).toBeUndefined();
+    expect(decodePlace({ ...basePlace, videos: null }).videos).toEqual([]);
+  });
+});
