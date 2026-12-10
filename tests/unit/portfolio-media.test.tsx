@@ -147,6 +147,27 @@ describe('PortfolioMedia', () => {
     );
     expect(mediaSizeOf(image)).toEqual({ width: 1600, height: 900 });
   });
+  it('renders a live-console media card with title, caption, count, and palette-only framing', () => {
+    const captionedVideo: PortfolioMediaItem = {
+      ...video,
+      caption: 'No sound. Fifteen seconds walking down the hall.',
+    };
+    const { container } = render(
+      <PortfolioMedia id="media" title="Videos" media={[captionedVideo, external]} />,
+    );
+    expect(screen.getByText('2 items')).toBeVisible();
+    expect(screen.getByText('Delivery walkthrough')).toBeVisible();
+    expect(screen.getByText('No sound. Fifteen seconds walking down the hall.')).toBeVisible();
+    const figures = Array.from(container.querySelectorAll('figure'));
+    expect(figures).toHaveLength(2);
+    for (const figure of figures) {
+      expect(figure.className).toContain('bg-surface-1');
+      expect(figure.className).toContain('border-hairline');
+    }
+    expect(
+      screen.getByRole('link', { name: 'Watch: Team presentation (new tab)' }),
+    ).toHaveAttribute('href', external.externalUrl);
+  });
   it('drops unsafe direct inputs and keeps valid siblings without throwing', () => {
     const { container } = render(
       <PortfolioMedia

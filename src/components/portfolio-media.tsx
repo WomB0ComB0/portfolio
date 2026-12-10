@@ -15,6 +15,7 @@
  */
 
 import type { CSSProperties, ReactElement } from 'react';
+import { FiArrowUpRight } from 'react-icons/fi';
 import CdnImage from '@/components/ui/cdn-image';
 import { type PortfolioMediaItem, portfolioMediaOf } from '@/hooks/sanity/schemas';
 import { urlFor } from '@/lib/sanity/client';
@@ -61,8 +62,12 @@ const frameStyle = ({ width, height }: MediaSize): CSSProperties =>
  */
 const FRAME =
   'relative block aspect-(--media-aspect) w-[min(100%,calc(min(36rem,75svh)*var(--media-aspect)))] overflow-hidden rounded-lg border border-hairline bg-surface-1';
-const LINK =
-  'rounded-sm text-body-sm text-muted-foreground underline underline-offset-4 [overflow-wrap:anywhere] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--focus)';
+const CARD =
+  'flex min-w-0 flex-col overflow-hidden rounded-xl border border-hairline bg-surface-1 transition-colors hover:border-hairline-strong';
+const STAGE = 'flex flex-1 items-center justify-center bg-canvas p-3 @min-[36rem]/page:p-4';
+const FOOTER_SURFACE = 'border-t border-hairline bg-surface-1 px-4 py-4 @min-[36rem]/page:px-5';
+const ACTION_LINK =
+  'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-hairline bg-surface-2 px-3 tile-label text-brand-ink no-underline transition-colors hover:border-brand-rim hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus)';
 
 function Preview({ src, alt }: { readonly src: string; readonly alt: string }): ReactElement {
   return (
@@ -84,20 +89,24 @@ function MediaFigure({ item }: { readonly item: PortfolioMediaItem }): ReactElem
     const preview = imageUrl(item.image, 1200);
     if (!full || !preview) return null;
     return (
-      <figure className="min-w-0 space-y-3">
-        <a
-          href={full}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`${item.alt} — open full image (new tab)`}
-          data-media-frame=""
-          style={frameStyle(mediaSizeOf(item.image))}
-          className={`${FRAME} focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--focus)`}
-        >
-          <Preview src={preview} alt={item.alt} />
-        </a>
+      <figure className={CARD}>
+        <div className={STAGE}>
+          <a
+            href={full}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${item.alt} — open full image (new tab)`}
+            data-media-frame=""
+            style={frameStyle(mediaSizeOf(item.image))}
+            className={`${FRAME} transition-colors hover:border-brand-rim focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--focus)`}
+          >
+            <Preview src={preview} alt={item.alt} />
+          </a>
+        </div>
         {item.caption ? (
-          <figcaption className="text-body-sm text-muted-foreground [overflow-wrap:anywhere]">
+          <figcaption
+            className={`${FOOTER_SURFACE} text-body-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]`}
+          >
             {item.caption}
           </figcaption>
         ) : null}
@@ -108,75 +117,107 @@ function MediaFigure({ item }: { readonly item: PortfolioMediaItem }): ReactElem
   const file = item.file;
   const size = mediaSizeOf(poster ? item.poster : undefined);
   return (
-    <figure className="min-w-0 space-y-3">
+    <figure className={CARD}>
       {file ? (
         <>
-          {/* biome-ignore lint/a11y/useMediaCaption: Authored WebVTT is optional for silent walkthroughs and rendered below when supplied. */}
-          <video
-            aria-label={item.title}
-            controls
-            playsInline
-            preload="none"
-            poster={poster}
-            width={size.width}
-            height={size.height}
-            data-media-frame=""
-            style={frameStyle(size)}
-            className={`${FRAME} h-auto object-contain`}
-          >
-            <source
-              src={file.url}
-              type={
-                file.mimeType ??
-                (new URL(file.url).pathname.endsWith('.mp4') ? 'video/mp4' : 'video/webm')
-              }
-            />
-            {item.captionsFile ? (
-              <track
-                kind="captions"
-                src={item.captionsFile.url.replace(
-                  /^https:\/\/cdn\.sanity\.io\/files\//u,
-                  '/assets/sanity-files/',
-                )}
-                srcLang={item.captionsLanguage}
-                label={item.captionsLabel}
+          <div className={STAGE}>
+            {/* biome-ignore lint/a11y/useMediaCaption: Authored WebVTT is optional for silent walkthroughs and rendered below when supplied. */}
+            <video
+              aria-label={item.title}
+              controls
+              playsInline
+              preload="none"
+              poster={poster}
+              width={size.width}
+              height={size.height}
+              data-media-frame=""
+              style={frameStyle(size)}
+              className={`${FRAME} h-auto object-contain`}
+            >
+              <source
+                src={file.url}
+                type={
+                  file.mimeType ??
+                  (new URL(file.url).pathname.endsWith('.mp4') ? 'video/mp4' : 'video/webm')
+                }
               />
+              {item.captionsFile ? (
+                <track
+                  kind="captions"
+                  src={item.captionsFile.url.replace(
+                    /^https:\/\/cdn\.sanity\.io\/files\//u,
+                    '/assets/sanity-files/',
+                  )}
+                  srcLang={item.captionsLanguage}
+                  label={item.captionsLabel}
+                />
+              ) : null}
+              Your browser does not support inline video. Use the link below to watch it.
+            </video>
+          </div>
+          <figcaption className={`${FOOTER_SURFACE} flex flex-col gap-2.5`}>
+            <div className="flex items-center justify-between gap-3">
+              <p className="min-w-0 tile-sub font-medium leading-snug text-foreground [overflow-wrap:anywhere]">
+                {item.title}
+              </p>
+              <a
+                className={ACTION_LINK}
+                href={file.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open video: ${item.title} (new tab)`}
+              >
+                <span aria-hidden="true">Open</span>
+                <FiArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
+              </a>
+            </div>
+            {item.caption ? (
+              <p className="text-body-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+                {item.caption}
+              </p>
             ) : null}
-            Your browser does not support inline video. Use the link below to watch it.
-          </video>
-          <a
-            className={`${LINK} inline-block min-h-11 py-2`}
-            href={file.url}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Open video: {item.title}
-            <span className="sr-only"> (new tab)</span>
-          </a>
+          </figcaption>
         </>
       ) : (
-        <a
-          className={`${LINK} block min-h-11 space-y-3`}
-          href={item.externalUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {poster ? (
-            <span data-media-frame="" style={frameStyle(size)} className={FRAME}>
-              <Preview src={poster} alt="" />
+        <>
+          <a
+            className="group flex flex-1 flex-col text-foreground no-underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-(--focus)"
+            href={item.externalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Watch: ${item.title} (new tab)`}
+          >
+            {poster ? (
+              <span className={STAGE}>
+                <span
+                  data-media-frame=""
+                  style={frameStyle(size)}
+                  className={`${FRAME} transition-colors group-hover:border-brand-rim`}
+                >
+                  <Preview src={poster} alt="" />
+                </span>
+              </span>
+            ) : null}
+            <span className={`${FOOTER_SURFACE} flex items-center justify-between gap-3`}>
+              <span className="min-w-0 tile-sub font-medium leading-snug text-foreground [overflow-wrap:anywhere]">
+                {item.title}
+              </span>
+              <span
+                aria-hidden="true"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-hairline bg-surface-2 px-3 tile-label text-brand-ink transition-colors group-hover:border-brand-rim group-hover:text-foreground"
+              >
+                <span>Watch</span>
+                <FiArrowUpRight className="size-3.5 shrink-0" />
+              </span>
             </span>
+          </a>
+          {item.caption ? (
+            <figcaption className="border-t border-hairline bg-surface-1 px-4 py-3 text-body-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere] @min-[36rem]/page:px-5">
+              {item.caption}
+            </figcaption>
           ) : null}
-          <span className="block">
-            Watch: {item.title}
-            <span className="sr-only"> (new tab)</span>
-          </span>
-        </a>
+        </>
       )}
-      {item.caption ? (
-        <figcaption className="text-body-sm text-muted-foreground [overflow-wrap:anywhere]">
-          {item.caption}
-        </figcaption>
-      ) : null}
     </figure>
   );
 }
@@ -198,20 +239,26 @@ export function PortfolioMedia({
   const items = portfolioMediaOf(media);
   if (items.length === 0) return null;
   const Heading = headingLevel === 4 ? 'h4' : 'h2';
+  const gridClass =
+    items.length === 1
+      ? 'grid min-w-0 grid-cols-1 gap-6'
+      : 'grid min-w-0 grid-cols-1 gap-6 @min-[48rem]/page:grid-cols-2';
   return (
     <section
       id={id}
       aria-labelledby={`${id}-title`}
       data-portfolio-media=""
-      className="flex min-w-0 flex-col gap-4"
+      className="flex min-w-0 flex-col gap-5"
     >
-      <Heading
-        id={`${id}-title`}
-        className="border-b border-hairline-strong pb-2 tile-title text-foreground"
-      >
-        {title}
-      </Heading>
-      <div className="grid min-w-0 grid-cols-1 gap-6 @min-[48rem]/page:grid-cols-2">
+      <div className="flex items-baseline justify-between gap-4 border-b border-hairline-strong pb-2.5">
+        <Heading id={`${id}-title`} className="tile-title text-foreground">
+          {title}
+        </Heading>
+        <span className="tile-meta text-faint">
+          {items.length} {items.length === 1 ? 'item' : 'items'}
+        </span>
+      </div>
+      <div className={gridClass}>
         {items.map((item) => (
           <MediaFigure key={item._key} item={item} />
         ))}
