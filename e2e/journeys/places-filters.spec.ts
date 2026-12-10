@@ -512,7 +512,9 @@ test.describe('/places: the quiet photo folder and the "Places | Photos" links',
         links.map((link) => (link.textContent ?? '').replace(/\s+/g, ' ').trim()),
       );
     expect(names).toHaveLength(await headerFigure(main));
-    for (const name of names) expect(name).toMatch(/^(?:\d+ photos?|Details) of \S/);
+    for (const name of names) {
+      expect(name).toMatch(/^(?:\d+ photos?(?: · \d+ videos?)?|\d+ videos?|Details) of \S/);
+    }
     const slivers = await main
       .locator(`${CARD} [data-photo-folder]`)
       .evaluateAll((folders) => folders.map((folder) => folder.querySelectorAll('img').length));

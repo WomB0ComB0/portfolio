@@ -83,6 +83,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.sep {
+  color: var(--fg-faint);
+}
+
 /*
  * The click feedback (the place page has no loading.tsx), just past the pill's end in the
  * footer's free space. Out of the flow, so the lit pill hugs the folder and the label as in the
@@ -197,6 +201,22 @@
   left: 0.25rem;
   height: 1px;
   background: var(--brand-edge);
+}
+
+/* Quiet play pip on the front flap when the place also holds video clips; tilts with the flap. */
+.video-pip {
+  position: absolute;
+  right: 0.1875rem;
+  bottom: 0.1875rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 9999px;
+  background: var(--surface-2);
+  color: var(--brand-ink);
+  box-shadow: inset 0 0 0 1px var(--brand-edge);
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -105,8 +105,11 @@ const PLACES: readonly Place[] = Array.from({ length: PLACE_COUNT }, (_, index) 
   }),
 );
 
-/** Each card's link to its place page ("Details of …" / "5 photos of …"). */
-const placePageLinks = () => screen.queryAllByRole('link', { name: /^(\d+ photos?|Details) of / });
+/** Each card's link to its place page ("Details of …" / "5 photos of …" / "14 photos · 2 videos of …"). */
+const placePageLinks = () =>
+  screen.queryAllByRole('link', {
+    name: /^(\d+ photos?(?: · \d+ videos?)?|\d+ videos?|Details) of /,
+  });
 /** The ids the cards link to, in order. */
 const cardIds = (): string[] =>
   placePageLinks().map((link) => (link.getAttribute('href') ?? '').replace('/places/', ''));
@@ -187,6 +190,52 @@ describe('/places', () => {
       '/images/test/test/s3-1600x1200.jpg',
     ]);
     expect(screen.getByRole('link', { name: '4 photos of Many' })).toBeInTheDocument();
+  });
+
+  it('counts usable videos and falls back to video posters for slivers without leaking raw videos', async () => {
+    const poster = {
+      _type: 'image' as const,
+      asset: { _type: 'reference' as const, _ref: 'image-vidposter-1600x900-jpg' },
+    };
+    const clip = {
+      _key: 'clip-1',
+      _type: 'portfolioVideo' as const,
+      title: 'Keynote walk',
+      file: {
+        url: `https://cdn.sanity.io/files/test/test/${'a'.repeat(40)}.mp4`,
+        mimeType: 'video/mp4',
+      },
+      poster,
+    };
+    const clipNoPoster = {
+      _key: 'clip-2',
+      _type: 'portfolioVideo' as const,
+      title: 'Sphere clip',
+      file: {
+        url: `https://cdn.sanity.io/files/test/test/${'b'.repeat(40)}.mp4`,
+        mimeType: 'video/mp4',
+      },
+    };
+    h.loadPlaces.mockResolvedValue([
+      makePlace({
+        name: 'ReInvent',
+        photos: [{ _type: 'image', asset: { _ref: 'image-p1-1600x1200-jpg', _type: 'reference' } }],
+        videos: [clip, clipNoPoster],
+      }),
+    ]);
+    await renderPlaces();
+
+    const [reinvent] = h.mapPlaces;
+    expect(reinvent?.photoCount).toBe(1);
+    expect(reinvent?.videoCount).toBe(2);
+    expect(reinvent?.slivers.map((url) => new URL(url).pathname)).toEqual([
+      '/images/test/test/p1-1600x1200.jpg',
+      '/images/test/test/vidposter-1600x900.jpg',
+    ]);
+    expect(reinvent).not.toHaveProperty('videos');
+    expect(
+      screen.getByRole('link', { name: '1 photo · 2 videos of ReInvent' }),
+    ).toBeInTheDocument();
   });
 
   it("uses the kit's sticky bar on a tile, with the search and the category chips", async () => {

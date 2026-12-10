@@ -22,7 +22,7 @@ import type { PlaceItem } from '@/types/places';
 const SLIVER = (n: number) =>
   `https://cdn.sanity.io/images/test/test/s${n}-1600x1200.jpg?w=96&h=64`;
 
-const place = (photoCount: number, slivers: readonly string[] = []): PlaceItem => ({
+const place = (photoCount: number, slivers: readonly string[] = [], videoCount = 0): PlaceItem => ({
   id: 'p1',
   name: 'Test Place',
   description: 'A description long enough that the card cuts it off after two lines.',
@@ -31,6 +31,7 @@ const place = (photoCount: number, slivers: readonly string[] = []): PlaceItem =
   category: 'Hackathon',
   startDate: '2026-05-12',
   photoCount,
+  videoCount,
   slivers,
 });
 
@@ -50,7 +51,36 @@ describe('PlaceCard', () => {
       '/places/p1',
     );
     expect(container.querySelectorAll('[data-photo-folder] img')).toHaveLength(2);
+    expect(container.querySelector('[data-video-indicator]')).toBeNull();
     expect(screen.queryByRole('link', { name: /^Details/ })).not.toBeInTheDocument();
+  });
+
+  it('includes the video count and a quiet flap indicator when a place has both photos and videos', () => {
+    const { container } = render(<PlaceCard place={place(14, [SLIVER(1), SLIVER(2)], 2)} />);
+
+    expect(
+      screen.getByRole('link', { name: '14 photos · 2 videos of Test Place' }),
+    ).toHaveAttribute('href', '/places/p1');
+    expect(container.querySelectorAll('[data-photo-folder] img')).toHaveLength(2);
+    expect(container.querySelector('[data-video-indicator]')).not.toBeNull();
+  });
+
+  it('shows the folder with video counts for a video-only place (with or without poster slivers)', () => {
+    const { container, rerender } = render(<PlaceCard place={place(0, [SLIVER(1)], 2)} />);
+
+    expect(screen.getByRole('link', { name: '2 videos of Test Place' })).toHaveAttribute(
+      'href',
+      '/places/p1',
+    );
+    expect(container.querySelectorAll('[data-photo-folder] img')).toHaveLength(1);
+    expect(container.querySelector('[data-video-indicator]')).not.toBeNull();
+    expect(screen.queryByRole('link', { name: /^Details/ })).not.toBeInTheDocument();
+
+    rerender(<PlaceCard place={place(0, [], 1)} />);
+    expect(screen.getByRole('link', { name: '1 video of Test Place' })).toBeInTheDocument();
+    expect(container.querySelector('[data-photo-folder]')).toBeNull();
+    expect(container.querySelector('[data-video-folder]')).not.toBeNull();
+    expect(container.querySelector('[data-video-indicator]')).not.toBeNull();
   });
 
   it('still links to the place page without photos, where the full description is', () => {

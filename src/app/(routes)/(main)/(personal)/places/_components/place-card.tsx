@@ -80,6 +80,7 @@ export function PlaceCard({ place }: PlaceCardProps) {
           <PhotoFolder
             href={`/places/${place.id}`}
             count={place.photoCount}
+            videoCount={place.videoCount ?? 0}
             slivers={place.slivers}
             placeName={place.name}
           />

@@ -26,7 +26,9 @@ export interface PlaceItem {
   endDate?: string | null;
   /** How many of its photos the site can show. */
   photoCount: number;
-  /** Up to three 96 x 64 crops for the card's folder (its first usable photos). */
+  /** How many of its videos the site can show. */
+  videoCount?: number;
+  /** Up to three 96 x 64 crops for the card's folder (its first usable photos, or video posters). */
   slivers: readonly string[];
 }
 

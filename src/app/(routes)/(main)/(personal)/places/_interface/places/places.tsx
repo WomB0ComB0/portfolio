@@ -20,9 +20,9 @@ import type { JSX } from 'react';
 import { FiMapPin } from 'react-icons/fi';
 import { PlacesExplorer } from '@/app/(routes)/(main)/(personal)/places/_components/places-explorer';
 import { PageHeader } from '@/components/custom/page-header';
-import type { Place } from '@/hooks/sanity/schemas';
+import { type Place, portfolioMediaOf } from '@/hooks/sanity/schemas';
 import type { PlaceItem } from '@/types/places';
-import { sliverUrl, usablePhotos } from '../../_lib/place-photo-urls';
+import { isUsablePhoto, sliverUrl, usablePhotos } from '../../_lib/place-photo-urls';
 
 /** The page's h1. */
 const PLACES_TITLE = "Places I've Visited";
@@ -30,11 +30,19 @@ const PLACES_TITLE = "Places I've Visited";
 const SLIVERS_SHOWN = 3;
 
 /**
- * A Sanity place as the list's client island takes it: its usable photos counted, and the first
- * three as the folder's 96 x 64 slivers, built here on the server. No other photo URL is sent.
+ * A Sanity place as the list's client island takes it: its usable photos and videos counted, and
+ * up to three 96 x 64 slivers (photos first, then video posters), built here on the server. No
+ * raw photo or video records are sent to the client island.
  */
 export function toPlaceItem(place: Place): PlaceItem {
   const photos = usablePhotos(place);
+  const videos = portfolioMediaOf(place.videos);
+  const sliverSources = [
+    ...photos,
+    ...videos.flatMap((video) =>
+      video._type === 'portfolioVideo' && isUsablePhoto(video.poster) ? [video.poster] : [],
+    ),
+  ].slice(0, SLIVERS_SHOWN);
 
   return {
     id: place._id,
@@ -46,7 +54,8 @@ export function toPlaceItem(place: Place): PlaceItem {
     startDate: place.startDate,
     endDate: place.endDate,
     photoCount: photos.length,
-    slivers: photos.slice(0, SLIVERS_SHOWN).map(sliverUrl),
+    videoCount: videos.length,
+    slivers: sliverSources.map(sliverUrl),
   };
 }
 
