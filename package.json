@@ -158,8 +158,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@babel/parser": "8.1.5",
-    "@babel/traverse": "8.1.5",
+    "@babel/parser": "8.1.6",
+    "@babel/traverse": "8.1.6",
     "@biomejs/biome": "2.6.8",
     "@firebase/rules-unit-testing": "6.0.0",
     "@graphql-codegen/cli": "8.0.0",
