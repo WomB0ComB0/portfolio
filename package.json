@@ -158,7 +158,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@babel/parser": "8.1.8",
+    "@babel/parser": "8.1.9",
     "@babel/traverse": "8.1.8",
     "@biomejs/biome": "2.6.8",
     "@firebase/rules-unit-testing": "6.0.0",
