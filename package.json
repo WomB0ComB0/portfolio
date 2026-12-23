@@ -160,7 +160,7 @@
   "devDependencies": {
     "@babel/parser": "8.1.9",
     "@babel/traverse": "8.1.8",
-    "@biomejs/biome": "2.6.8",
+    "@biomejs/biome": "2.6.11",
     "@firebase/rules-unit-testing": "6.0.0",
     "@graphql-codegen/cli": "8.0.0",
     "@graphql-codegen/typescript": "7.0.1",
