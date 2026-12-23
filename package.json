@@ -163,7 +163,7 @@
     "@biomejs/biome": "2.6.8",
     "@firebase/rules-unit-testing": "6.0.0",
     "@graphql-codegen/cli": "8.0.0",
-    "@graphql-codegen/typescript": "7.0.1",
+    "@graphql-codegen/typescript": "7.0.2",
     "@graphql-codegen/typescript-operations": "^7.0.0",
     "@next/bundle-analyzer": "^16.4.4",
     "@octokit/graphql-schema": "^15.26.1",
