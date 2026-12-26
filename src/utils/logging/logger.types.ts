@@ -57,16 +57,7 @@ export interface LoggerOptions {
  * @typedef ColorKey
  */
 export type ColorKey =
-  | 'reset'
-  | 'red'
-  | 'yellow'
-  | 'blue'
-  | 'green'
-  | 'gray'
-  | 'bold'
-  | 'magenta'
-  | 'cyan'
-  | 'white';
+  'reset' | 'red' | 'yellow' | 'blue' | 'green' | 'gray' | 'bold' | 'magenta' | 'cyan' | 'white';
 
 /**
  * Log level strings for type safety

@@ -116,8 +116,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.`,
 };
 
 type CommentStyle =
-  | { kind: 'block'; open: string; line: string; close: string }
-  | { kind: 'line'; line: string };
+  { kind: 'block'; open: string; line: string; close: string } | { kind: 'line'; line: string };
 
 interface FormatType {
   test: (path: string, content?: string) => boolean;

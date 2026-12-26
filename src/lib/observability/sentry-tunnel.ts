@@ -124,8 +124,7 @@ export interface SentryTunnelOptions {
 }
 
 type BodyReadResult =
-  | { ok: true; bytes: Uint8Array<ArrayBuffer> }
-  | { ok: false; response: Response };
+  { ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false; response: Response };
 
 /**
  * Reads the request body into a single `Uint8Array` with an explicit byte limit and timeout.

@@ -273,10 +273,10 @@ interface KeyedFetcherOptions {
 const schemaKeyOf = (schema: Schema.Codec<any, any, never> | undefined): string | undefined => {
   if (!schema) return undefined;
   const representation = SchemaRepresentation.toRepresentation(schema.ast);
-  const document = SchemaRepresentation.toMultiDocument(representation);
-  // Type text alone loses validation checks. Keep the runtime schema and named definitions,
-  // so decoders with different constraints or encodings cannot share a cached result.
-  return `schema:${JSON.stringify(SchemaRepresentation.toCodeDocument(document))}`;
+  // Type text alone loses validation checks. Keep the full JSON representation
+  // (runtime schema, constraints, encodings, and named definitions), so decoders
+  // with different constraints or encodings cannot share a cached result.
+  return `schema:${JSON.stringify(SchemaRepresentation.toJson(representation))}`;
 };
 
 /**

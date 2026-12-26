@@ -78,9 +78,7 @@ export interface GuardBackend {
 
 /** Outcome of a check. `reset` is a Unix time in milliseconds. */
 export type GuardVerdict =
-  | { kind: 'allow' }
-  | { kind: 'ban' }
-  | { kind: 'limit'; limit: number; reset: number };
+  { kind: 'allow' } | { kind: 'ban' } | { kind: 'limit'; limit: number; reset: number };
 
 /** How a route is guarded. */
 export interface GuardPolicy {

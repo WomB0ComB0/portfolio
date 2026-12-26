@@ -85,8 +85,7 @@ export interface ChartStats {
 
 /** A list section's data: the shaped list, or a failure the loader already reported. */
 export type ChartListResult<T> =
-  | { readonly status: 'ok'; readonly data: readonly T[] }
-  | { readonly status: 'error' };
+  { readonly status: 'ok'; readonly data: readonly T[] } | { readonly status: 'error' };
 
 type UnknownRecord = Readonly<Record<string, unknown>>;
 
