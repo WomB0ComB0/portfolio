@@ -33,6 +33,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { makeTalk, makeVideo } from '@tests/fixtures/sanity-docs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetFeedPostsCache } from '@/app/(routes)/(dev)/media/_lib/load-media';
 import { FIRST_FLUSH_WAIT_MS } from '@/lib/async/settled-within';
 import {
   chipSlugs,
@@ -115,6 +116,7 @@ function answerAll(): void {
 
 beforeEach(() => {
   vi.resetModules();
+  resetFeedPostsCache();
   answerAll();
 });
 
@@ -516,6 +518,7 @@ describe('/media streamed: the first byte never waits on a slow source', () => {
     const loaded = parse(await serverHtml());
     // A fresh page whose videos hang past the wait: its first flush has the skeletons.
     vi.resetModules();
+    resetFeedPostsCache();
     loaders.loadVideos.mockReturnValue(new Promise(() => {}));
     const first = parse(await firstFlushHtml());
     const classOf = (element: Element | null | undefined): string | null | undefined =>

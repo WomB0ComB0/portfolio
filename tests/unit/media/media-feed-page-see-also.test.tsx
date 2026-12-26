@@ -25,6 +25,7 @@
 
 import { makeProject, makeVideo } from '@tests/fixtures/sanity-docs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetFeedPostsCache } from '@/app/(routes)/(dev)/media/_lib/load-media';
 import {
   POST,
   POST_URL,
@@ -94,6 +95,7 @@ function answerAll(): void {
 
 beforeEach(() => {
   vi.resetModules();
+  resetFeedPostsCache();
   answerAll();
 });
 
