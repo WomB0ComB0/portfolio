@@ -15,8 +15,11 @@
  */
 
 import { Schema } from 'effect';
+import { ensureBaseError } from '@/classes/error';
 import { topTracks as getTopTracks } from '@/lib/api-integrations/spotify';
+import { processGlobal, resetProcessGlobal } from '@/lib/cache/process-global';
 import { spotifyArtFor } from '@/lib/images/spotify-art';
+import { reportApiFailure } from '@/lib/observability/report';
 
 /**
  * The art's slot: a top track's cover is drawn at 40 to 64 px wherever the site lists one, so
@@ -59,26 +62,51 @@ type SpotifyTrack = Schema.Schema.Type<typeof SpotifyTrackSchema>;
 export type TopTrack = Schema.Schema.Type<typeof TopTrackSchema>;
 
 const CACHE_DURATION = 24 * 60 * 60 * 1000; // 24 hours
-let cache: { data: TopTrack[]; timestamp: number } | null = null;
+const REPORT_CONTEXT = 'fetching Spotify top tracks';
+const STATE_NAME = 'spotify.top-tracks.cache';
+
+interface TopTracksState {
+  cache: { readonly data: TopTrack[]; readonly timestamp: number } | null;
+  inFlight: Promise<TopTrack[]> | null;
+}
+
+const sharedState = (): TopTracksState =>
+  processGlobal<TopTracksState>(STATE_NAME, () => ({ cache: null, inFlight: null }));
+
+/** Forgets the cached top tracks and any running refresh. Tests only. */
+export function resetTopTracksCache(): void {
+  resetProcessGlobal(STATE_NAME);
+}
+
+async function refreshTopTracks(state: TopTracksState): Promise<TopTrack[]> {
+  try {
+    const resp = (await getTopTracks()) as unknown as SpotifyTrack[];
+    const topTracks: TopTrack[] = resp.map((track) => ({
+      name: track.name,
+      artist: track.artists?.[0]?.name ?? 'Unknown Artist',
+      url: track.external_urls?.spotify ?? '',
+      imageUrl: spotifyArtFor(track.album.images, TOP_TRACK_ART_PX) ?? '',
+    }));
+    state.cache = { data: topTracks, timestamp: Date.now() };
+    return topTracks;
+  } catch (error) {
+    const failure = ensureBaseError(error, 'spotify:top-tracks');
+    if (state.cache) {
+      reportApiFailure(failure, { context: REPORT_CONTEXT, level: 'warning' });
+      return state.cache.data;
+    }
+    throw failure;
+  }
+}
 
 export async function fetchTopTracks(): Promise<TopTrack[]> {
-  const now = Date.now();
-  const shouldRevalidate = !cache || now - cache.timestamp > CACHE_DURATION;
-
-  if (!shouldRevalidate && cache) {
-    return cache.data;
+  const state = sharedState();
+  if (state.cache && Date.now() - state.cache.timestamp <= CACHE_DURATION) {
+    return state.cache.data;
   }
 
-  const resp = (await getTopTracks()) as unknown as SpotifyTrack[];
-
-  const topTracks: TopTrack[] = resp.map((track) => ({
-    name: track.name,
-    artist: track.artists?.[0]?.name ?? 'Unknown Artist',
-    url: track.external_urls?.spotify ?? '',
-    imageUrl: spotifyArtFor(track.album.images, TOP_TRACK_ART_PX) ?? '',
-  }));
-
-  cache = { data: topTracks, timestamp: now };
-
-  return topTracks;
+  state.inFlight ??= refreshTopTracks(state).finally(() => {
+    state.inFlight = null;
+  });
+  return state.inFlight;
 }
