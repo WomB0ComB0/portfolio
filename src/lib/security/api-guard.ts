@@ -293,14 +293,14 @@ export function createApiGuard({
     try {
       const outcome = await Promise.race([lookup, deadline]);
       if (outcome === TIMED_OUT) {
-        trip(new GuardTimeoutError(budgetMs), startedAt);
+        trip(new GuardTimeoutError(budgetMs), now());
         return ALLOW;
       }
-      if (outcome.failed) trip(outcome.error, startedAt);
+      if (outcome.failed) trip(outcome.error, now());
       else consecutiveFailures = 0;
       return outcome.verdict;
     } catch (error) {
-      trip(error, startedAt);
+      trip(error, now());
       return ALLOW;
     } finally {
       clearTimeout(timer);

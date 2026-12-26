@@ -58,6 +58,7 @@ interface CacheEntry {
 
 let cachedCatalog: CacheEntry | null = null;
 let inflightLoad: Promise<FreeProgrammingBooksCatalog> | null = null;
+let cacheGeneration = 0;
 
 async function fetchMarkdown(url: string): Promise<string> {
   const controller = new AbortController();
@@ -139,7 +140,9 @@ export async function loadFreeProgrammingBooks(): Promise<FreeProgrammingBooksCa
     return inflightLoad;
   }
 
-  inflightLoad = (async () => {
+  const generation = cacheGeneration;
+  let run: Promise<FreeProgrammingBooksCatalog> | null = null;
+  run = (async () => {
     try {
       const [lists, liveRedisManifest] = await Promise.all([
         fetchBothLists(),
@@ -165,7 +168,10 @@ export async function loadFreeProgrammingBooks(): Promise<FreeProgrammingBooksCa
           manifestSource,
         },
       );
-      cachedCatalog = { catalog, expiresAt: Date.now() + CACHE_TTL_MS };
+      // Only cache if resetFreeProgrammingBooksCache() did not detach this load while in flight.
+      if (cacheGeneration === generation && inflightLoad === run) {
+        cachedCatalog = { catalog, expiresAt: Date.now() + CACHE_TTL_MS };
+      }
       return catalog;
     } catch (error) {
       if (cachedCatalog) {
@@ -173,15 +179,19 @@ export async function loadFreeProgrammingBooks(): Promise<FreeProgrammingBooksCa
       }
       throw error;
     } finally {
-      inflightLoad = null;
+      if (inflightLoad === run) {
+        inflightLoad = null;
+      }
     }
   })();
 
-  return inflightLoad;
+  inflightLoad = run;
+  return run;
 }
 
 /** Clears the in-memory cache (for tests). */
 export function resetFreeProgrammingBooksCache(): void {
+  cacheGeneration += 1;
   cachedCatalog = null;
   inflightLoad = null;
 }

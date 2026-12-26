@@ -533,4 +533,36 @@ describe('createApiGuard: failing open', () => {
       throwingReport.check(request('/api/v1/x', { ip: '203.0.113.9' })),
     ).resolves.toEqual({ kind: 'allow' });
   });
+
+  it('starts the cooldown from post-timeout now() so the circuit is actually open when reported (TLA-ts regression)', async () => {
+    vi.useFakeTimers();
+    let banCalls = 0;
+    const bans: BanLookup = {
+      lookup: () => {
+        banCalls += 1;
+        return new Promise(() => undefined);
+      },
+    };
+    const guard = createApiGuard({
+      getBackend: () => ({ bans, limiters }),
+      now: () => clock,
+      budgetMs: 500,
+      cooldownMs: 500,
+      failureThreshold: 1,
+      report,
+    });
+
+    const first = guard.check(request('/api/v1/x', { ip: '203.0.113.9' }));
+    clock = NOW + 500;
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(first).resolves.toEqual({ kind: 'allow' });
+    expect(report).toHaveBeenCalledTimes(1);
+
+    // Immediately after timeout (clock = NOW + 500), circuit MUST be open for the full cooldownMs
+    const callsAfterTimeout = banCalls;
+    await expect(guard.check(request('/api/v1/x', { ip: '203.0.113.9' }))).resolves.toEqual({
+      kind: 'allow',
+    });
+    expect(banCalls).toBe(callsAfterTimeout);
+  });
 });
