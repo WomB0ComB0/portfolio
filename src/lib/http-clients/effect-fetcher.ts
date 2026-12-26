@@ -549,101 +549,103 @@ export function fetcher<T = unknown>(
     );
 
     /**
-     * Executes the HTTP request, handling errors, HTTP status, response parsing, and validation.
+     * Executes a single HTTP attempt (headers + error/success body reads + schema validation)
+     * bounded by `withTimeout`, so a stalled response body cannot hang past `options.timeout`.
      */
     const executeRequest = Effect.gen(function* () {
       attempt++;
 
-      // Execute the HTTP request and handle network/transport errors
-      const response = yield* pipe(
-        client.execute(req),
-        withTimeout,
-        Effect.mapError((error) => {
-          if (error instanceof FetcherError) return error;
+      return yield* withTimeout(
+        Effect.gen(function* () {
+          // Execute the HTTP request and handle network/transport errors
+          const response = yield* pipe(
+            client.execute(req),
+            Effect.mapError((error) => {
+              if (error instanceof FetcherError) return error;
 
-          return new FetcherError(
-            error instanceof Error ? error.message : String(error),
-            url,
-            undefined,
-            undefined,
-            attempt,
-          );
-        }),
-      );
-
-      // Check for HTTP errors (non-2xx status codes)
-      if (response.status < 200 || response.status >= 300) {
-        const errorData = yield* pipe(
-          response.json,
-          Effect.catch(() => Effect.succeed(undefined)),
-        );
-
-        const responseText = yield* pipe(
-          response.text,
-          Effect.catch(() => Effect.succeed(null)),
-        );
-
-        // Enhanced error handling for 429 Rate Limit responses. Otherwise the status and the start
-        // of the body: nothing from the request (its headers carry keys and tokens) is quoted.
-        const errorMessage =
-          response.status === 429
-            ? `Rate limit exceeded (429). Please slow down requests to ${url}`
-            : `HTTP ${response.status}: ${bodyForMessage(responseText ?? 'Request failed')}`;
-
-        // onError hears of it once, after the last attempt, where the failure is handled below.
-        return yield* Effect.fail(
-          new FetcherError(
-            errorMessage,
-            url,
-            response.status,
-            keptErrorBody(errorData, responseText),
-            attempt,
-          ),
-        );
-      }
-
-      // Parse response data as JSON. Effect's HTTP client caches the body text, so when JSON parsing
-      // fails the text can be re-read to report what actually came back. Only a failure to read
-      // the body at all falls back to the generic message; it must not swallow the detailed one.
-      const rawData = yield* pipe(
-        response.json,
-        Effect.catch((error) =>
-          pipe(
-            response.text,
-            Effect.mapError(
-              () =>
-                new FetcherError(
-                  `Failed to parse response: ${error instanceof Error ? error.message : String(error)}`,
-                  url,
-                  response.status,
-                  undefined,
-                  attempt,
-                ),
-            ),
-            Effect.flatMap((text) => {
-              // Effect normalises header names to lower case.
-              const contentType = response.headers['content-type'] || 'unknown';
-              const errorMessage = `Failed to parse JSON response. Status: ${response.status}, Content-Type: ${contentType}, Body: ${bodyForMessage(text)}`;
-              // Text only: the platform's error keeps the request headers, credentials included.
-              const originalError = error instanceof Error ? error.message : String(error);
-              return Effect.fail(
-                new FetcherError(
-                  errorMessage,
-                  url,
-                  response.status,
-                  { originalError, responseText: cut(text, MAX_ERROR_BODY_CHARS) },
-                  attempt,
-                ),
+              return new FetcherError(
+                error instanceof Error ? error.message : String(error),
+                url,
+                undefined,
+                undefined,
+                attempt,
               );
             }),
-          ),
-        ),
+          );
+
+          // Check for HTTP errors (non-2xx status codes)
+          if (response.status < 200 || response.status >= 300) {
+            const errorData = yield* pipe(
+              response.json,
+              Effect.catch(() => Effect.succeed(undefined)),
+            );
+
+            const responseText = yield* pipe(
+              response.text,
+              Effect.catch(() => Effect.succeed(null)),
+            );
+
+            // Enhanced error handling for 429 Rate Limit responses. Otherwise the status and the start
+            // of the body: nothing from the request (its headers carry keys and tokens) is quoted.
+            const errorMessage =
+              response.status === 429
+                ? `Rate limit exceeded (429). Please slow down requests to ${url}`
+                : `HTTP ${response.status}: ${bodyForMessage(responseText ?? 'Request failed')}`;
+
+            // onError hears of it once, after the last attempt, where the failure is handled below.
+            return yield* Effect.fail(
+              new FetcherError(
+                errorMessage,
+                url,
+                response.status,
+                keptErrorBody(errorData, responseText),
+                attempt,
+              ),
+            );
+          }
+
+          // Parse response data as JSON. Effect's HTTP client caches the body text, so when JSON parsing
+          // fails the text can be re-read to report what actually came back. Only a failure to read
+          // the body at all falls back to the generic message; it must not swallow the detailed one.
+          const rawData = yield* pipe(
+            response.json,
+            Effect.catch((error) =>
+              pipe(
+                response.text,
+                Effect.mapError(
+                  () =>
+                    new FetcherError(
+                      `Failed to parse response: ${error instanceof Error ? error.message : String(error)}`,
+                      url,
+                      response.status,
+                      undefined,
+                      attempt,
+                    ),
+                ),
+                Effect.flatMap((text) => {
+                  // Effect normalises header names to lower case.
+                  const contentType = response.headers['content-type'] || 'unknown';
+                  const errorMessage = `Failed to parse JSON response. Status: ${response.status}, Content-Type: ${contentType}, Body: ${bodyForMessage(text)}`;
+                  // Text only: the platform's error keeps the request headers, credentials included.
+                  const originalError = error instanceof Error ? error.message : String(error);
+                  return Effect.fail(
+                    new FetcherError(
+                      errorMessage,
+                      url,
+                      response.status,
+                      { originalError, responseText: cut(text, MAX_ERROR_BODY_CHARS) },
+                      attempt,
+                    ),
+                  );
+                }),
+              ),
+            ),
+          );
+
+          // Validate the response data using Effect Schema if provided
+          return yield* validateResponse(rawData, attempt);
+        }),
       );
-
-      // Validate the response data using Effect Schema if provided
-      const validatedData = yield* validateResponse(rawData, attempt);
-
-      return validatedData;
     });
 
     // Run the request with retry. The one place onError hears of a request that failed, once,

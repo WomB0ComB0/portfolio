@@ -28,19 +28,34 @@ import { type Blog, fetchBlogs } from '@/app/api/v1/[[...route]]/blog/handlers';
 import { ensureBaseError } from '@/classes/error';
 import { withDeadline } from '@/lib/async/deadline';
 import { backgroundRefresh } from '@/lib/cache/keep-alive';
-import { type CachedValue, createStaleCache, type StaleCacheResult } from '@/lib/cache/stale-cache';
+import { processGlobal, resetProcessGlobal } from '@/lib/cache/process-global';
+import {
+  type CachedValue,
+  createStaleCache,
+  type StaleCache,
+  type StaleCacheResult,
+} from '@/lib/cache/stale-cache';
 import { reportApiFailure } from '@/lib/observability/report';
 
 /** How long the blog list is served from memory before the sources are asked again. */
 export const BLOG_CACHE_TTL_MS = 30 * 60_000;
 
+const BLOG_CACHE_NAME = 'media.blog-posts-cache.v1';
 const BLOG_CACHE_KEY = 'blog:posts';
 
-/** The clock is read on every call, so a test's faked Date moves it too. */
-const blogCache = createStaleCache<readonly Blog[]>({
-  ttlMs: BLOG_CACHE_TTL_MS,
-  now: () => Date.now(),
-});
+/**
+ * Shared across Next.js route server chunks (`/media` and `/projects/[slug]`) via
+ * {@link processGlobal}, so project "See also" peeks observe posts cached by `/media` and
+ * concurrent loads coalesce into one upstream fetch. The clock is read on every call, so a test's
+ * faked Date moves it too.
+ */
+const blogCache = (): StaleCache<readonly Blog[]> =>
+  processGlobal(BLOG_CACHE_NAME, () =>
+    createStaleCache<readonly Blog[]>({
+      ttlMs: BLOG_CACHE_TTL_MS,
+      now: () => Date.now(),
+    }),
+  );
 
 /**
  * The longest the One feed waits on the blog sources (Hashnode's feed, its post pages for covers,
@@ -77,7 +92,7 @@ const fetchBlogsWithinDeadline = (): Promise<readonly Blog[]> =>
 export const loadFeedPosts = cache(
   async (): Promise<readonly Blog[]> =>
     postsOf(
-      await blogCache.getOrRefresh(
+      await blogCache().getOrRefresh(
         BLOG_CACHE_KEY,
         fetchBlogsWithinDeadline,
         backgroundRefresh(reportStalePosts),
@@ -91,4 +106,10 @@ export const loadFeedPosts = cache(
  * staleness: for a page that cannot wait on a slow reload (a project page's "See also").
  */
 export const peekFeedPosts = (): CachedValue<readonly Blog[]> | undefined =>
-  blogCache.peek(BLOG_CACHE_KEY);
+  blogCache().peek(BLOG_CACHE_KEY);
+
+/** Forgets the cached blog posts. Tests only. */
+export function resetFeedPostsCache(): void {
+  blogCache().clear();
+  resetProcessGlobal(BLOG_CACHE_NAME);
+}

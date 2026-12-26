@@ -27,6 +27,9 @@ const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
 const spotifyMock = vi.hoisted(() => ({
   getNowPlaying: vi.fn(),
 }));
+const blogMock = vi.hoisted(() => ({
+  fetchBlogs: vi.fn(),
+}));
 
 vi.mock('@sentry/nextjs', () => sentry);
 vi.mock('@/env', () => {
@@ -48,6 +51,9 @@ vi.mock('@/lib/sanity/loaders', () => ({
 vi.mock('@/app/api/v1/[[...route]]/now-playing/handlers', () => ({
   getNowPlaying: spotifyMock.getNowPlaying,
 }));
+vi.mock('@/app/api/v1/[[...route]]/blog/handlers', () => ({
+  fetchBlogs: blogMock.fetchBlogs,
+}));
 
 const monkeytypeReply = () =>
   new Response(
@@ -66,6 +72,7 @@ describe('cross-chunk processGlobal route caches', () => {
     vi.restoreAllMocks();
     vi.resetModules();
     spotifyMock.getNowPlaying.mockReset();
+    blogMock.fetchBlogs.mockReset();
   });
 
   afterEach(async () => {
@@ -73,6 +80,8 @@ describe('cross-chunk processGlobal route caches', () => {
     mt.resetMonkeytypeCache();
     const home = await import('@/app/_components/home/data/loaders');
     home.resetNowPlayingCache();
+    const media = await import('@/app/(routes)/(dev)/media/_lib/load-media');
+    media.resetFeedPostsCache();
     vi.restoreAllMocks();
   });
 
@@ -133,5 +142,32 @@ describe('cross-chunk processGlobal route caches', () => {
       kind: 'data',
       data: { isPlaying: true, songName: 'Nude' },
     });
+  });
+
+  it('shares media blog feed cache and peek across /media and /projects route chunks', async () => {
+    let releaseBlogs!: () => void;
+    const blogsGate = new Promise<void>((resolve) => {
+      releaseBlogs = resolve;
+    });
+    blogMock.fetchBlogs.mockImplementation(async () => {
+      await blogsGate;
+      return [{ slug: 'post-1', title: 'Formal Methods', publishedAt: '2026-01-01', excerpt: '' }];
+    });
+
+    const chunkMedia = await import('@/app/(routes)/(dev)/media/_lib/load-media');
+    vi.resetModules();
+    const chunkProject = await import('@/app/(routes)/(dev)/media/_lib/load-media');
+
+    expect(chunkMedia).not.toBe(chunkProject);
+
+    const pMedia = chunkMedia.loadFeedPosts();
+    const pProject = chunkProject.loadFeedPosts();
+    releaseBlogs();
+
+    const [mediaPosts, projectPosts] = await Promise.all([pMedia, pProject]);
+    expect(blogMock.fetchBlogs).toHaveBeenCalledTimes(1);
+    expect(mediaPosts).toHaveLength(1);
+    expect(projectPosts).toHaveLength(1);
+    expect(chunkProject.peekFeedPosts()?.data[0]?.slug).toBe('post-1');
   });
 });

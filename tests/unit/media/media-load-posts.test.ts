@@ -56,10 +56,12 @@ function held<T>() {
   return { promise, resolve };
 }
 
-/** A fresh copy of load-media, so each test starts with an empty blog cache. */
+/** A fresh copy of load-media with a reset processGlobal blog cache. */
 async function loadModule() {
   vi.resetModules();
-  return import('@/app/(routes)/(dev)/media/_lib/load-media');
+  const mod = await import('@/app/(routes)/(dev)/media/_lib/load-media');
+  mod.resetFeedPostsCache();
+  return mod;
 }
 
 beforeEach(() => {
