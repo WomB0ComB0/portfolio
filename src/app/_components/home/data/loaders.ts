@@ -71,7 +71,13 @@ import {
 } from '@/lib/api-integrations/monkeytype';
 import { DeadlineError } from '@/lib/async/deadline';
 import { withServerDeadline } from '@/lib/async/server-deadline';
-import { type CachedValue, createStaleCache, type StaleCacheResult } from '@/lib/cache/stale-cache';
+import { processGlobal, resetProcessGlobal } from '@/lib/cache/process-global';
+import {
+  type CachedValue,
+  createStaleCache,
+  type StaleCache,
+  type StaleCacheResult,
+} from '@/lib/cache/stale-cache';
 import { reportApiFailure } from '@/lib/observability/report';
 import {
   type Experience,
@@ -372,14 +378,20 @@ interface NowPlayingSnapshot {
   readonly fetchedAt: number;
 }
 
+const NOW_PLAYING_CACHE_NAME = 'home.now-playing-cache.v1';
+
 /**
- * Only this module reads it (the /api/v1/now-playing route asks Spotify itself), so plain module
- * state is enough. The clock is read on every call, so a test's faked Date moves it too.
+ * Shared across Next.js route server chunks (`/`, `/stats`, and `/spotify`) via
+ * {@link processGlobal}, so separate pages coalesce onto one Spotify request and observe the same
+ * cached snapshot. The clock is read on every call, so a test's faked Date moves it too.
  */
-const nowPlayingCache = createStaleCache<NowPlayingSnapshot>({
-  ttlMs: NOW_PLAYING_TTL_MS,
-  now: () => Date.now(),
-});
+const nowPlayingCache = (): StaleCache<NowPlayingSnapshot> =>
+  processGlobal(NOW_PLAYING_CACHE_NAME, () =>
+    createStaleCache<NowPlayingSnapshot>({
+      ttlMs: NOW_PLAYING_TTL_MS,
+      now: () => Date.now(),
+    }),
+  );
 
 const fetchNowPlaying = async (): Promise<NowPlayingSnapshot> => ({
   response: await getNowPlaying(),
@@ -393,7 +405,7 @@ const fetchNowPlaying = async (): Promise<NowPlayingSnapshot> => ({
 export const loadNowPlaying = cache(async (): Promise<LiveInitial<NowPlayingResponse>> => {
   try {
     const result = await withServerDeadline(
-      nowPlayingCache.get(NOW_PLAYING_KEY, fetchNowPlaying),
+      nowPlayingCache().get(NOW_PLAYING_KEY, fetchNowPlaying),
       LIVE_TILE_DEADLINE_MS,
       'home:now-playing',
     );
@@ -441,5 +453,6 @@ export const loadServiceStatus = cache(async (): Promise<LiveInitial<ServiceStat
 
 /** Forgets the now-playing snapshot. Tests only. */
 export function resetNowPlayingCache(): void {
-  nowPlayingCache.clear();
+  nowPlayingCache().clear();
+  resetProcessGlobal(NOW_PLAYING_CACHE_NAME);
 }

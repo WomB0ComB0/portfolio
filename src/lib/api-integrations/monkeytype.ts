@@ -28,7 +28,13 @@ import 'server-only';
 import { Effect, pipe, Schema } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { ensureBaseError } from '@/classes/error';
-import { type CachedValue, createStaleCache, type StaleCacheResult } from '@/lib/cache/stale-cache';
+import { processGlobal, resetProcessGlobal } from '@/lib/cache/process-global';
+import {
+  type CachedValue,
+  createStaleCache,
+  type StaleCache,
+  type StaleCacheResult,
+} from '@/lib/cache/stale-cache';
 import { FetcherTimeoutError, get } from '@/lib/http-clients/effect-fetcher';
 import { reportApiFailure } from '@/lib/observability/report';
 
@@ -43,6 +49,7 @@ const RETRY_DELAY_MS = 500;
 /** Caps the attempts together, retries and body reads included. */
 const UPSTREAM_DEADLINE_MS = 8_000;
 
+const CACHE_NAME = 'monkeytype.profile-cache.v1';
 const CACHE_KEY = 'profile';
 /** Groups the stale-fallback warnings in Sentry. */
 const REPORT_CONTEXT = 'fetch Monkeytype profile';
@@ -65,11 +72,18 @@ export type MonkeytypeProfile = Schema.Schema.Type<typeof MonkeytypeProfileSchem
 /** Monkeytype wraps every answer in `{ data }`. */
 const MonkeytypeProfileReplySchema = Schema.Struct({ data: MonkeytypeProfileSchema });
 
-/** The clock is read on every call, so a test's faked Date moves it too. */
-const profileCache = createStaleCache<MonkeytypeProfile>({
-  ttlMs: MONKEYTYPE_CACHE_TTL_MS,
-  now: () => Date.now(),
-});
+/**
+ * Shared across Next.js route server chunks (`/` and `/stats`) via {@link processGlobal}, so
+ * concurrent visits coalesce into one Monkeytype fetch and `/stats` can peek what home cached.
+ * The clock is read on every call, so a test's faked Date moves it too.
+ */
+const profileCache = (): StaleCache<MonkeytypeProfile> =>
+  processGlobal(CACHE_NAME, () =>
+    createStaleCache<MonkeytypeProfile>({
+      ttlMs: MONKEYTYPE_CACHE_TTL_MS,
+      now: () => Date.now(),
+    }),
+  );
 
 /** Asks Monkeytype for the profile. A reply that does not match the schema fails. */
 const fetchProfile = async (): Promise<MonkeytypeProfile> => {
@@ -102,7 +116,7 @@ const fetchProfile = async (): Promise<MonkeytypeProfile> => {
  * each caller decides how to surface staleness. Rejects only when nothing is cached.
  */
 export function readMonkeytypeProfile(): Promise<StaleCacheResult<MonkeytypeProfile>> {
-  return profileCache.get(CACHE_KEY, fetchProfile);
+  return profileCache().get(CACHE_KEY, fetchProfile);
 }
 
 /**
@@ -111,7 +125,7 @@ export function readMonkeytypeProfile(): Promise<StaleCacheResult<MonkeytypeProf
  * caller whose deadline ran out while {@link readMonkeytypeProfile} was still reloading.
  */
 export function peekMonkeytypeProfile(): CachedValue<MonkeytypeProfile> | undefined {
-  return profileCache.peek(CACHE_KEY);
+  return profileCache().peek(CACHE_KEY);
 }
 
 /**
@@ -131,5 +145,6 @@ export async function getMonkeytypeProfile(): Promise<MonkeytypeProfile> {
 
 /** Forgets the cached profile. Tests only. */
 export function resetMonkeytypeCache(): void {
-  profileCache.clear();
+  profileCache().clear();
+  resetProcessGlobal(CACHE_NAME);
 }
