@@ -220,4 +220,50 @@ describe('getAccessToken', () => {
 
     expect(callsTo(fetchMock, TOKEN_URL)).toBe(2);
   });
+
+  it('detaches an in-flight refresh on forgetSpotifyAccessToken so stale tokens never overwrite the cache (TLA-ts regression)', async () => {
+    let resolveFirst!: (res: Response) => void;
+    const firstResponse = new Promise<Response>((resolve) => {
+      resolveFirst = resolve;
+    });
+    let attempt = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url !== TOKEN_URL) throw new Error(`unexpected request: ${url}`);
+      attempt += 1;
+      if (attempt === 1) return firstResponse;
+      return json(200, {
+        access_token: 'fresh-token-v2',
+        token_type: 'Bearer',
+        expires_in: TOKEN_LIFETIME_S,
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    // 1. Flight #1 starts fetching stale token v1
+    const flight1 = getAccessToken();
+
+    // 2. Cache is forgotten while flight #1 is still in flight
+    forgetSpotifyAccessToken();
+
+    // 3. Flight #2 must NOT coalesce onto stale flight #1 — it fetches fresh v2
+    const second = await getAccessToken();
+    expect(second).toEqual({ access_token: 'fresh-token-v2' });
+    expect(callsTo(fetchMock, TOKEN_URL)).toBe(2);
+
+    // 4. Stale flight #1 finally resolves with v1 — must NOT overwrite cached v2
+    resolveFirst(
+      json(200, {
+        access_token: 'stale-token-v1',
+        token_type: 'Bearer',
+        expires_in: TOKEN_LIFETIME_S,
+      }),
+    );
+    await flight1;
+
+    // 5. Subsequent call still reads fresh v2 from cache with no extra token request
+    const third = await getAccessToken();
+    expect(third).toEqual({ access_token: 'fresh-token-v2' });
+    expect(callsTo(fetchMock, TOKEN_URL)).toBe(2);
+  });
 });

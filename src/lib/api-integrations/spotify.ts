@@ -46,6 +46,8 @@ interface CachedAccessToken {
 let cachedToken: CachedAccessToken | undefined;
 /** A refresh already on its way, so concurrent callers wait for it instead of starting another. */
 let pendingToken: Promise<CachedAccessToken> | undefined;
+/** Monotonic generation bumped by `forgetSpotifyAccessToken` so detached refreshes never cache. */
+let tokenGeneration = 0;
 
 /**
  * Runs `effect` and preserves the original typed error (a FetcherError keeps its status).
@@ -166,23 +168,35 @@ const requestAccessToken = async (): Promise<CachedAccessToken> => {
 /** The cached token while it is fresh; otherwise one shared refresh, cached once it succeeds. */
 const currentAccessToken = async (): Promise<CachedAccessToken> => {
   if (cachedToken && Date.now() < cachedToken.refreshAt) return cachedToken;
-  pendingToken ??= requestAccessToken()
-    .then((token) => {
-      cachedToken = token;
-      return token;
-    })
-    .finally(() => {
-      pendingToken = undefined;
-    });
+  if (!pendingToken) {
+    const generation = tokenGeneration;
+    let run: Promise<CachedAccessToken> | undefined;
+    run = requestAccessToken()
+      .then((token) => {
+        // Only cache if forgetSpotifyAccessToken() did not detach this refresh while in flight.
+        if (tokenGeneration === generation && pendingToken === run) {
+          cachedToken = token;
+        }
+        return token;
+      })
+      .finally(() => {
+        if (pendingToken === run) {
+          pendingToken = undefined;
+        }
+      });
+    pendingToken = run;
+  }
   return pendingToken;
 };
 
 /**
- * Forgets the cached access token, so the next call refreshes it. For tests: a token Spotify
- * rejects is already forgotten by spotifyGet.
+ * Forgets the cached access token and detaches any in-flight refresh, so the next call refreshes
+ * cleanly. For tests: a token Spotify rejects is already forgotten by spotifyGet.
  */
 export const forgetSpotifyAccessToken = (): void => {
+  tokenGeneration += 1;
   cachedToken = undefined;
+  pendingToken = undefined;
 };
 
 /**
