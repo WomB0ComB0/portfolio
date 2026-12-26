@@ -184,7 +184,10 @@ async function upstashGetStrict<T>(
       cause,
     });
   }
-  if (!res.ok) throw new RedisReadError(what, `HTTP ${res.status}`);
+  if (!res.ok) {
+    void res.body?.cancel().catch(() => undefined);
+    throw new RedisReadError(what, `HTTP ${res.status}`);
+  }
   let body: unknown;
   try {
     body = await res.json();
@@ -216,7 +219,10 @@ async function upstashGetJson<T>(key: string, options: RedisReadOptions = {}): P
   if (!creds) return null;
   try {
     const res = await requestUpstashGet(key, creds, options);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      void res.body?.cancel().catch(() => undefined);
+      return null;
+    }
     const body = (await res.json()) as { readonly result?: string | null };
     if (!body.result || typeof body.result !== 'string') return null;
     return JSON.parse(body.result) as T;
@@ -264,7 +270,10 @@ async function upstashSetJsonTogether(
       ),
       signal: AbortSignal.timeout(options.timeoutMs ?? 6000),
     });
-    if (!res.ok) return noneSaved;
+    if (!res.ok) {
+      void res.body?.cancel().catch(() => undefined);
+      return noneSaved;
+    }
     const answers: unknown = await res.json();
     if (!Array.isArray(answers) || answers.length !== entries.length) return noneSaved;
     return answers.map(isSavedSet);

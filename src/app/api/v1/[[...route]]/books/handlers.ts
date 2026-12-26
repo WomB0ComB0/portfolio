@@ -144,7 +144,10 @@ async function fetchJsonWithTimeout<T>(url: string): Promise<T | null> {
         'User-Agent': 'mikeodnis-portfolio/1.0 (+https://mikeodnis.dev)',
       },
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined);
+      return null;
+    }
     return (await response.json()) as T;
   } catch {
     return null;

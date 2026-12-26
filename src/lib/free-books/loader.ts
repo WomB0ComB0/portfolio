@@ -28,6 +28,7 @@ import 'server-only';
  * whatever books it could parse.
  */
 
+import { processGlobal } from '@/lib/cache/process-global';
 import { buildFreeProgrammingBooksCatalog } from './catalog';
 import { loadLiveSecurityManifestFromRedis, mergeSecurityManifests } from './manifest-store';
 import { parseFreeProgrammingBooksWithStats } from './parse';
@@ -56,9 +57,17 @@ interface CacheEntry {
   readonly expiresAt: number;
 }
 
-let cachedCatalog: CacheEntry | null = null;
-let inflightLoad: Promise<FreeProgrammingBooksCatalog> | null = null;
-let cacheGeneration = 0;
+interface FreeBooksLoaderState {
+  cachedCatalog: CacheEntry | null;
+  inflightLoad: Promise<FreeProgrammingBooksCatalog> | null;
+  cacheGeneration: number;
+}
+
+const loaderState = processGlobal<FreeBooksLoaderState>('free-books.catalog-cache.v1', () => ({
+  cachedCatalog: null,
+  inflightLoad: null,
+  cacheGeneration: 0,
+}));
 
 async function fetchMarkdown(url: string): Promise<string> {
   const controller = new AbortController();
@@ -73,6 +82,7 @@ async function fetchMarkdown(url: string): Promise<string> {
       next: { revalidate: 3_600 },
     });
     if (!res.ok) {
+      void res.body?.cancel().catch(() => undefined);
       throw new Error(`GitHub raw fetch failed (${res.status}) for ${url}`);
     }
     return await res.text();
@@ -132,15 +142,15 @@ export async function loadSweepCatalog(): Promise<FreeProgrammingBooksCatalog> {
  */
 export async function loadFreeProgrammingBooks(): Promise<FreeProgrammingBooksCatalog> {
   const now = Date.now();
-  if (cachedCatalog && now < cachedCatalog.expiresAt) {
-    return cachedCatalog.catalog;
+  if (loaderState.cachedCatalog && now < loaderState.cachedCatalog.expiresAt) {
+    return loaderState.cachedCatalog.catalog;
   }
 
-  if (inflightLoad) {
-    return inflightLoad;
+  if (loaderState.inflightLoad) {
+    return loaderState.inflightLoad;
   }
 
-  const generation = cacheGeneration;
+  const generation = loaderState.cacheGeneration;
   let run: Promise<FreeProgrammingBooksCatalog> | null = null;
   run = (async () => {
     try {
@@ -169,29 +179,29 @@ export async function loadFreeProgrammingBooks(): Promise<FreeProgrammingBooksCa
         },
       );
       // Only cache if resetFreeProgrammingBooksCache() did not detach this load while in flight.
-      if (cacheGeneration === generation && inflightLoad === run) {
-        cachedCatalog = { catalog, expiresAt: Date.now() + CACHE_TTL_MS };
+      if (loaderState.cacheGeneration === generation && loaderState.inflightLoad === run) {
+        loaderState.cachedCatalog = { catalog, expiresAt: Date.now() + CACHE_TTL_MS };
       }
       return catalog;
     } catch (error) {
-      if (cachedCatalog) {
-        return cachedCatalog.catalog;
+      if (loaderState.cachedCatalog) {
+        return loaderState.cachedCatalog.catalog;
       }
       throw error;
     } finally {
-      if (inflightLoad === run) {
-        inflightLoad = null;
+      if (loaderState.inflightLoad === run) {
+        loaderState.inflightLoad = null;
       }
     }
   })();
 
-  inflightLoad = run;
+  loaderState.inflightLoad = run;
   return run;
 }
 
 /** Clears the in-memory cache (for tests). */
 export function resetFreeProgrammingBooksCache(): void {
-  cacheGeneration += 1;
-  cachedCatalog = null;
-  inflightLoad = null;
+  loaderState.cacheGeneration += 1;
+  loaderState.cachedCatalog = null;
+  loaderState.inflightLoad = null;
 }
