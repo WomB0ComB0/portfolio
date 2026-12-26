@@ -106,12 +106,15 @@ export function createLinkHealthStore(
     snapshot = next;
     for (const listener of listeners) listener();
   };
+  const pruneExpired = (next: LinkHealthResponse): LinkHealthResponse => {
+    const now = Date.now();
+    const entries = Object.entries(next.links);
+    const kept = entries.filter(([, entry]) => !warning(entry) || freshWarning(entry, now));
+    return kept.length === entries.length ? next : { links: Object.fromEntries(kept) };
+  };
   const expire = (): void => {
-    const kept = Object.entries(snapshot.links).filter(
-      ([, entry]) => !warning(entry) || freshWarning(entry, Date.now()),
-    );
-    if (kept.length !== Object.keys(snapshot.links).length)
-      publish({ links: Object.fromEntries(kept) });
+    const next = pruneExpired(snapshot);
+    if (next !== snapshot) publish(next);
   };
   const abort = (): void => {
     const running = request;
@@ -155,11 +158,13 @@ export function createLinkHealthStore(
           headers: { accept: 'application/json' },
           signal: controller.signal,
         });
-        if (!response.ok) return;
-        const next = responseOf(await response.json());
-        if (request === running && !controller.signal.aborted) {
+        if (!response.ok) {
+          void response.body?.cancel?.().catch(() => undefined);
+          return;
+        }
+        const next = pruneExpired(responseOf(await response.json()));
+        if (request === running && !controller.signal.aborted && active()) {
           publish(next);
-          expire();
         }
       } catch {
         // Keep the last observation until its own expiry. The next interval can recover.
@@ -173,7 +178,12 @@ export function createLinkHealthStore(
     })();
   };
   function tick(): void {
-    if (!active()) return;
+    if (!active()) {
+      clearTimeout(timer);
+      timer = undefined;
+      abort();
+      return;
+    }
     expire();
     if (!request && (lastAttempt === null || Date.now() - lastAttempt >= POLL_MS)) read();
     schedule();

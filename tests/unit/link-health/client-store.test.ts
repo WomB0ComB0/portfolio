@@ -220,4 +220,45 @@ describe('scope-shared link health client', () => {
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(store.getSnapshot().links[URL]?.status).toBe('unavailable');
   });
+
+  it('prunes expired warnings before publish so subscribers never see an expired warning flash (TLA-ts regression)', async () => {
+    const expiredAt = new Date(NOW - DAY - 1000).toISOString();
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(answer('unavailable', expiredAt));
+    const store = createLinkHealthStore('projects', fetcher);
+    const observedStatuses: Array<string | undefined> = [];
+    releases.push(
+      store.subscribe(() => {
+        observedStatuses.push(store.getSnapshot().links[URL]?.status);
+      }),
+    );
+    await flush();
+    expect(observedStatuses).toEqual([undefined]);
+    expect(store.getSnapshot().links).toEqual({});
+  });
+
+  it('aborts an in-flight request if the tab hides while unsubscribed and a subscriber remounts hidden (TLA-ts regression)', async () => {
+    let finish: (response: Response) => void = () => undefined;
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const store = createLinkHealthStore('projects', fetcher);
+    const unsub = store.subscribe(vi.fn());
+    const signal = fetcher.mock.calls[0]?.[1]?.signal;
+    expect(signal?.aborted).toBe(false);
+
+    // Unsubscribe detaches visibilitychange; tab hides before resubscribe and microtask.
+    unsub();
+    visibility = 'hidden';
+    const listener = vi.fn();
+    releases.push(store.subscribe(listener));
+    expect(signal?.aborted).toBe(true);
+
+    finish(answer('unavailable'));
+    await flush();
+    expect(listener).not.toHaveBeenCalled();
+    expect(store.getSnapshot().links).toEqual({});
+  });
 });
