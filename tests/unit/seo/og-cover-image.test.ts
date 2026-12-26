@@ -170,4 +170,99 @@ describe('loading a cover for a card', () => {
       `data:image/jpeg;base64,${Buffer.from(JPEG).toString('base64')}`,
     );
   });
+
+  it('cancels the response body on non-OK status, disallowed content-type, oversized header, and mid-stream error (TLA-ts verified)', async () => {
+    const cases: Array<{
+      readonly name: string;
+      readonly makeResponse: (onCancel: () => void) => Response;
+    }> = [
+      {
+        name: 'non-OK status',
+        makeResponse: (onCancel) =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(JPEG);
+                controller.close();
+              },
+              cancel: onCancel,
+            }),
+            { status: 500, headers: { 'content-type': 'image/jpeg' } },
+          ),
+      },
+      {
+        name: 'disallowed content-type',
+        makeResponse: (onCancel) =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(JPEG);
+                controller.close();
+              },
+              cancel: onCancel,
+            }),
+            { status: 200, headers: { 'content-type': 'image/svg+xml' } },
+          ),
+      },
+      {
+        name: 'declared oversized content-length',
+        makeResponse: (onCancel) =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(JPEG);
+                controller.close();
+              },
+              cancel: onCancel,
+            }),
+            {
+              status: 200,
+              headers: {
+                'content-type': 'image/jpeg',
+                'content-length': String(COVER_MAX_BYTES + 1),
+              },
+            },
+          ),
+      },
+      {
+        name: 'mid-stream read error',
+        makeResponse: (onCancel) => {
+          let reads = 0;
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-type': 'image/jpeg' }),
+            body: {
+              getReader() {
+                return {
+                  async read() {
+                    reads += 1;
+                    if (reads === 1) {
+                      return { done: false, value: JPEG };
+                    }
+                    throw new Error('stream aborted');
+                  },
+                  async cancel() {
+                    onCancel();
+                  },
+                };
+              },
+            },
+          } as unknown as Response;
+        },
+      },
+    ];
+
+    for (const tc of cases) {
+      let cancelled = false;
+      fetchMock.mockResolvedValueOnce(
+        tc.makeResponse(() => {
+          cancelled = true;
+        }),
+      );
+      const uri = await loadCoverDataUri(COVER, 340);
+      expect(uri, tc.name).toBeNull();
+      expect(cancelled, tc.name).toBe(true);
+    }
+  });
 });

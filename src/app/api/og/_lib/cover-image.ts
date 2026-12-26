@@ -65,21 +65,35 @@ export function coverFetchUrl(src: string, width: number): string | null {
   return url.href;
 }
 
+async function cancelBody(body: ReadableStream<Uint8Array> | null): Promise<void> {
+  if (!body) return;
+  try {
+    await body.cancel();
+  } catch {
+    // Ignore already-closed or errored stream cancellation failures.
+  }
+}
+
 /** The body of `response`, or null once it passes `max` bytes (the rest is not read). */
 async function readCapped(response: Response, max: number): Promise<Uint8Array | null> {
   const reader = response.body?.getReader();
   if (!reader) return null;
   const chunks: Uint8Array[] = [];
   let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return Buffer.concat(chunks);
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel();
-      return null;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks);
+      total += value.byteLength;
+      if (total > max) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
     }
-    chunks.push(value);
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    throw error;
   }
 }
 
@@ -93,10 +107,17 @@ async function fetchCover(url: string): Promise<CoverFetch> {
     signal: AbortSignal.timeout(COVER_FETCH_TIMEOUT_MS),
     redirect: 'error',
   });
-  if (!response.ok) return { ok: false, reason: `HTTP ${response.status}` };
+  if (!response.ok) {
+    await cancelBody(response.body);
+    return { ok: false, reason: `HTTP ${response.status}` };
+  }
   const type = response.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
-  if (!isCoverType(type)) return { ok: false, reason: `type ${type || 'missing'}` };
+  if (!isCoverType(type)) {
+    await cancelBody(response.body);
+    return { ok: false, reason: `type ${type || 'missing'}` };
+  }
   if (Number(response.headers.get('content-length')) > COVER_MAX_BYTES) {
+    await cancelBody(response.body);
     return { ok: false, reason: 'declared size over the limit' };
   }
   const bytes = await readCapped(response, COVER_MAX_BYTES);
