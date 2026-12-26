@@ -17,6 +17,7 @@
 import { Effect, pipe, Result, Schema } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { env } from '@/env';
+import { processGlobal } from '@/lib/cache/process-global';
 import { FetcherError, get, post } from '@/lib/http-clients/effect-fetcher';
 import { logger } from '@/utils';
 
@@ -42,12 +43,20 @@ interface CachedAccessToken {
   readonly refreshAt: number;
 }
 
-/** The access token every Spotify call on this instance shares, until `refreshAt`. */
-let cachedToken: CachedAccessToken | undefined;
-/** A refresh already on its way, so concurrent callers wait for it instead of starting another. */
-let pendingToken: Promise<CachedAccessToken> | undefined;
-/** Monotonic generation bumped by `forgetSpotifyAccessToken` so detached refreshes never cache. */
-let tokenGeneration = 0;
+interface SpotifyTokenStore {
+  /** The access token every Spotify call in this Node process shares, until `refreshAt`. */
+  cachedToken: CachedAccessToken | undefined;
+  /** A refresh already on its way, so concurrent callers across route chunks wait for it. */
+  pendingToken: Promise<CachedAccessToken> | undefined;
+  /** Monotonic generation bumped by `forgetSpotifyAccessToken` so detached refreshes never cache. */
+  tokenGeneration: number;
+}
+
+const tokenStore = processGlobal<SpotifyTokenStore>('spotify.access-token.v1', () => ({
+  cachedToken: undefined,
+  pendingToken: undefined,
+  tokenGeneration: 0,
+}));
 
 /**
  * Runs `effect` and preserves the original typed error (a FetcherError keeps its status).
@@ -167,26 +176,28 @@ const requestAccessToken = async (): Promise<CachedAccessToken> => {
 
 /** The cached token while it is fresh; otherwise one shared refresh, cached once it succeeds. */
 const currentAccessToken = async (): Promise<CachedAccessToken> => {
-  if (cachedToken && Date.now() < cachedToken.refreshAt) return cachedToken;
-  if (!pendingToken) {
-    const generation = tokenGeneration;
+  if (tokenStore.cachedToken && Date.now() < tokenStore.cachedToken.refreshAt) {
+    return tokenStore.cachedToken;
+  }
+  if (!tokenStore.pendingToken) {
+    const generation = tokenStore.tokenGeneration;
     let run: Promise<CachedAccessToken> | undefined;
     run = requestAccessToken()
       .then((token) => {
         // Only cache if forgetSpotifyAccessToken() did not detach this refresh while in flight.
-        if (tokenGeneration === generation && pendingToken === run) {
-          cachedToken = token;
+        if (tokenStore.tokenGeneration === generation && tokenStore.pendingToken === run) {
+          tokenStore.cachedToken = token;
         }
         return token;
       })
       .finally(() => {
-        if (pendingToken === run) {
-          pendingToken = undefined;
+        if (tokenStore.pendingToken === run) {
+          tokenStore.pendingToken = undefined;
         }
       });
-    pendingToken = run;
+    tokenStore.pendingToken = run;
   }
-  return pendingToken;
+  return tokenStore.pendingToken;
 };
 
 /**
@@ -194,9 +205,9 @@ const currentAccessToken = async (): Promise<CachedAccessToken> => {
  * cleanly. For tests: a token Spotify rejects is already forgotten by spotifyGet.
  */
 export const forgetSpotifyAccessToken = (): void => {
-  tokenGeneration += 1;
-  cachedToken = undefined;
-  pendingToken = undefined;
+  tokenStore.tokenGeneration += 1;
+  tokenStore.cachedToken = undefined;
+  tokenStore.pendingToken = undefined;
 };
 
 /**
@@ -233,7 +244,7 @@ const isServerErrorFor = (error: unknown, url: string): boolean =>
  * with a new token after its own 401; that newer token stays.
  */
 const forgetRejectedToken = (token: CachedAccessToken): void => {
-  if (cachedToken === token) cachedToken = undefined;
+  if (tokenStore.cachedToken === token) tokenStore.cachedToken = undefined;
 };
 
 interface SpotifyGetOptions<A, I> {
