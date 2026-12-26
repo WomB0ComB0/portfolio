@@ -742,6 +742,40 @@ describe('probeUrls', () => {
     expect(records.quarantinedUrls).toEqual({ [INDIE_GUIDE]: 'google_safe_browsing:MALWARE' });
     expect(probe.mock.calls.map(([url]) => url)).not.toContain(INDIE_GUIDE);
   });
+
+  it('deduplicates repeated normalized URLs in listTargets and probeUrls so each URL is probed at most once (TLA-ts regression)', async () => {
+    const base = sweepCatalog();
+    const firstBook = base.books[0];
+    if (!firstBook) throw new Error('expected at least one book in fixture');
+    const duplicated = {
+      ...base,
+      books: [
+        ...base.books,
+        { ...firstBook, id: 'dup-book-id', url: `${firstBook.url}#section-2` },
+      ],
+    };
+
+    const { probeTargets } = listTargets(duplicated);
+    const matchingTargets = probeTargets.filter((t) => t.url === firstBook.url);
+    expect(matchingTargets).toHaveLength(1);
+
+    const probe = vi.fn<SweepDependencies['probe']>(async () => observed('reachable'));
+    const deps = stubSweepDependencies({ probe });
+    const records = startRecords(EMPTY_MANIFEST);
+    const result = await probeUrls(
+      [...probeTargets, ...matchingTargets],
+      { blockedHosts: {}, isHeldBack: () => false },
+      0,
+      records,
+      { dnsblOnly: false, maxUrls: 0 },
+      deps,
+      vi.fn(),
+    );
+
+    expect(result.checkedUrls).toBe(probeTargets.length);
+    const probedUrls = probe.mock.calls.map(([url]) => url);
+    expect(probedUrls.filter((u) => u === firstBook.url)).toHaveLength(1);
+  });
 });
 
 describe('detonateDeltas', () => {

@@ -260,19 +260,23 @@ export async function hydrateBaseline(
   };
 }
 
-/** The catalog links that pass the runtime gate, and their unique hosts sorted A to Z. */
+/** The catalog links that pass the runtime gate (deduplicated by normalized URL), and their unique hosts sorted A to Z. */
 export function listTargets(catalog: FreeProgrammingBooksCatalog): {
   readonly hostsList: readonly string[];
   readonly probeTargets: readonly SweepTarget[];
 } {
   const uniqueHosts = new Set<string>();
+  const seenUrls = new Set<string>();
   const probeTargets: SweepTarget[] = [];
 
   for (const book of catalog.books) {
     const verdict = screenExternalBookUrl(book.url);
     if (verdict.safe && verdict.hostname && verdict.normalizedUrl) {
       uniqueHosts.add(verdict.hostname);
-      probeTargets.push({ url: verdict.normalizedUrl, hostname: verdict.hostname });
+      if (!seenUrls.has(verdict.normalizedUrl)) {
+        seenUrls.add(verdict.normalizedUrl);
+        probeTargets.push({ url: verdict.normalizedUrl, hostname: verdict.hostname });
+      }
     }
   }
 
@@ -453,7 +457,15 @@ export async function probeUrls(
   const deltaCandidates: string[] = [];
   if (options.dnsblOnly) return { checkedUrls, deltaCandidates };
 
-  const targets = options.maxUrls > 0 ? probeTargets.slice(0, options.maxUrls) : probeTargets;
+  const uniqueTargets: SweepTarget[] = [];
+  const seenUrls = new Set<string>();
+  for (const target of probeTargets) {
+    if (!seenUrls.has(target.url)) {
+      seenUrls.add(target.url);
+      uniqueTargets.push(target);
+    }
+  }
+  const targets = options.maxUrls > 0 ? uniqueTargets.slice(0, options.maxUrls) : uniqueTargets;
   log(`Probing ${targets.length} book URLs with SSRF-safe probe + PDF/ClickFix/drift scanners...`);
   checkedUrls = targets.length;
   const nowIso = (deps.now ?? (() => new Date()))().toISOString();
