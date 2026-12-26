@@ -61,6 +61,7 @@ export class FakeRedis {
   reset(): void {
     this.calls.length = 0;
     this.pipelines = 0;
+    this.multis = 0;
     this.failWith = null;
     this.zsets.clear();
     this.strings.clear();
@@ -192,12 +193,60 @@ export class FakeRedis {
     return pipeline;
   }
 
+  /** Queues write/prune commands and runs them atomically on `exec()`. */
+  multi(): FakeMulti {
+    const queued: Array<() => Promise<unknown>> = [];
+    const tx: FakeMulti = {
+      zadd: (key, entry) => {
+        queued.push(() => this.zadd(key, entry));
+        return tx;
+      },
+      zrem: (key, ...members) => {
+        queued.push(() => this.zrem(key, ...members));
+        return tx;
+      },
+      zremrangebyscore: (key, min, max) => {
+        queued.push(() => this.zremrangebyscore(key, min, max));
+        return tx;
+      },
+      set: (key, value, options) => {
+        queued.push(() => this.set(key, value, options));
+        return tx;
+      },
+      del: (...keys) => {
+        queued.push(() => this.del(...keys));
+        return tx;
+      },
+      exec: async <T extends unknown[]>() => {
+        this.multis += 1;
+        if (this.failWith) throw this.failWith;
+        const results: unknown[] = [];
+        for (const command of queued) {
+          results.push(await command());
+        }
+        return results as T;
+      },
+    };
+    return tx;
+  }
+
   /** Number of pipelines executed. */
   pipelines = 0;
+  /** Number of MULTI/EXEC transactions executed. */
+  multis = 0;
 }
 
 export interface FakePipeline {
   zscore(key: string, member: string): FakePipeline;
   zrange(key: string, min: Bound, max: Bound, options?: ZRangeOptions): FakePipeline;
+  exec<T extends unknown[]>(): Promise<T>;
+}
+
+export interface FakeMulti {
+  zadd(key: string, entry: { score: number; member: string }): FakeMulti;
+  zrem(key: string, ...members: string[]): FakeMulti;
+  zremrangebyscore(key: string, min: Bound, max: Bound): FakeMulti;
+  set(key: string, value: unknown, options?: { pxat?: number }): FakeMulti;
+  del(...keys: string[]): FakeMulti;
   exec<T extends unknown[]>(): Promise<T>;
 }

@@ -46,7 +46,9 @@ function pruneExpiredEntries(now: number): Promise<number[]> {
 }
 
 /**
- * Adds or replaces an entry and its metadata, and prunes expired entries of every list.
+ * Adds or replaces an entry and its metadata atomically in one Redis MULTI/EXEC transaction,
+ * pruning expired entries of every list in the same transaction so concurrent add/remove writes
+ * can never leave orphaned bans, orphaned metadata, or mismatched expiry versions.
  *
  * @param {BanKind} kind - Which list.
  * @param {string} member - Normalized IP or CIDR.
@@ -71,18 +73,25 @@ export async function addBanEntry(
     ...(bannedBy ? { bannedBy } : {}),
   };
 
-  await Promise.all([
-    redis.zadd(key, { score, member }),
-    // A plain SET also clears any TTL left from an earlier temporary entry.
-    temporary ? redis.set(metaKey, metadata, { pxat: score }) : redis.set(metaKey, metadata),
-    // The new entry scores above `now`, so the prune cannot remove it.
-    pruneExpiredEntries(now),
-  ]);
+  const tx = redis.multi();
+  tx.zadd(key, { score, member });
+  // A plain SET also clears any TTL left from an earlier temporary entry.
+  if (temporary) {
+    tx.set(metaKey, metadata, { pxat: score });
+  } else {
+    tx.set(metaKey, metadata);
+  }
+  // The new entry scores above `now`, so the prune cannot remove it.
+  for (const setKey of ALL_SORTED_SETS) {
+    tx.zremrangebyscore(setKey, '-inf', now);
+  }
+  await tx.exec();
   return metadata;
 }
 
 /**
- * Removes an entry and its metadata, and prunes expired entries of every list.
+ * Removes an entry and its metadata atomically in one Redis MULTI/EXEC transaction,
+ * and prunes expired entries of every list.
  *
  * @param {BanKind} kind - Which list.
  * @param {string} member - Normalized IP or CIDR.
@@ -94,11 +103,13 @@ export async function removeBanEntry(
   member: string,
   now: number = Date.now(),
 ): Promise<void> {
-  await Promise.all([
-    redis.zrem(SORTED_SET[kind], member),
-    redis.del(BAN_KEYS.meta(kind, member)),
-    pruneExpiredEntries(now),
-  ]);
+  const tx = redis.multi();
+  tx.zrem(SORTED_SET[kind], member);
+  tx.del(BAN_KEYS.meta(kind, member));
+  for (const setKey of ALL_SORTED_SETS) {
+    tx.zremrangebyscore(setKey, '-inf', now);
+  }
+  await tx.exec();
 }
 
 /**

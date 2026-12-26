@@ -287,4 +287,20 @@ describe('store and guard together', () => {
     await unbanCidr('2001:DB8::/32');
     await expect(check('2001:db8::42')).resolves.toEqual({ kind: 'allow' });
   });
+
+  it('commits ban additions and removals atomically via Redis MULTI/EXEC transactions (TLA-ts regression)', async () => {
+    const startMultis = redis.multis;
+    await banIp('203.0.113.99', 'abuse', 120, 'ops');
+    expect(redis.multis).toBe(startMultis + 1);
+    expect(redis.zsetEntries(BAN_KEYS.ip)).toEqual([['203.0.113.99', NOW + 120_000]]);
+    expect(redis.stringEntry(BAN_KEYS.meta('ip', '203.0.113.99'))?.value).toMatchObject({
+      reason: 'abuse',
+      expiresAt: NOW + 120_000,
+    });
+
+    await unbanIp('203.0.113.99');
+    expect(redis.multis).toBe(startMultis + 2);
+    expect(redis.zsetEntries(BAN_KEYS.ip)).toEqual([]);
+    expect(redis.stringEntry(BAN_KEYS.meta('ip', '203.0.113.99'))).toBeUndefined();
+  });
 });
