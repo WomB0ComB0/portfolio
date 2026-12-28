@@ -347,4 +347,62 @@ describe('submitDeltaDetonation', () => {
     expect(detonation?.provider).toBe('cloudflare-url-scanner');
     expect(detonation?.reportUrl).toBe('https://radar.cloudflare.com/scan/scan-123');
   });
+
+  it('cancels response bodies on non-OK answers across all threat-intel endpoints', async () => {
+    const makeTrackedError = (status: number) => {
+      const cancelled = vi.fn();
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('err'));
+        },
+        cancel() {
+          cancelled();
+        },
+      });
+      return { res: new Response(body, { status }), cancelled };
+    };
+
+    const errDoh = makeTrackedError(503);
+    await checkHostnameThreatIntel('example.com', { fetcher: async () => errDoh.res });
+    await Promise.resolve();
+    expect(errDoh.cancelled).toHaveBeenCalledTimes(1);
+
+    const errFeed1 = makeTrackedError(500);
+    const errFeed2 = makeTrackedError(502);
+    await loadUrlhausHostBlocklist({
+      fetcher: vi
+        .fn<FetchLike>()
+        .mockResolvedValueOnce(errFeed1.res)
+        .mockResolvedValueOnce(errFeed2.res),
+    });
+    await Promise.resolve();
+    expect(errFeed1.cancelled).toHaveBeenCalledTimes(1);
+    expect(errFeed2.cancelled).toHaveBeenCalledTimes(1);
+
+    const errGsb = makeTrackedError(429);
+    await checkGoogleSafeBrowsing(['https://a.example/'], 'k', { fetcher: async () => errGsb.res });
+    await Promise.resolve();
+    expect(errGsb.cancelled).toHaveBeenCalledTimes(1);
+
+    const errRdap = makeTrackedError(404);
+    await checkRdapDomainAge('unsupported.tld', { fetcher: async () => errRdap.res });
+    await Promise.resolve();
+    expect(errRdap.cancelled).toHaveBeenCalledTimes(1);
+
+    const errCf = makeTrackedError(500);
+    const errUrlscan = makeTrackedError(429);
+    const detonation = await submitDeltaDetonation('https://drifted.example/book', {
+      cloudflareAccountId: 'acct-1',
+      cloudflareToken: 'tok-1',
+      urlscanApiKey: 'us-1',
+      fetcher: vi
+        .fn<FetchLike>()
+        .mockResolvedValueOnce(errCf.res)
+        .mockResolvedValueOnce(errUrlscan.res),
+    });
+    expect(detonation).toBeNull();
+    await Promise.resolve();
+    expect(errCf.cancelled).toHaveBeenCalledTimes(1);
+    expect(errUrlscan.cancelled).toHaveBeenCalledTimes(1);
+  });
 });

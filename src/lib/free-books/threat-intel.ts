@@ -94,6 +94,10 @@ interface DohJsonResponse {
 /** DNS response codes that are a real answer about the name: NOERROR and NXDOMAIN. */
 const DNS_ANSWERED_STATUSES: ReadonlySet<number> = new Set([0, 3]);
 
+const cancelResponseBody = (res: Response): void => {
+  void res.body?.cancel().catch(() => undefined);
+};
+
 /**
  * Cloudflare Security DNS (1.1.1.2 over DoH JSON): a sinkholed 0.0.0.0 answer or an EDE 15/16/17
  * comment is a block, whatever the DNS status. With no block, the check completed only when the
@@ -115,7 +119,10 @@ async function askCloudflareSecurityDns(
         signal: AbortSignal.timeout(timeoutMs),
       },
     );
-    if (!res.ok) return { block: null, completed: false };
+    if (!res.ok) {
+      cancelResponseBody(res);
+      return { block: null, completed: false };
+    }
     const data = (await res.json()) as DohJsonResponse;
     const comments = Array.isArray(data.Comment)
       ? data.Comment.join(' ')
@@ -243,7 +250,10 @@ export async function loadUrlhausHostBlocklist(
           headers,
           signal: AbortSignal.timeout(timeoutMs),
         });
-        if (!res.ok) return false;
+        if (!res.ok) {
+          cancelResponseBody(res);
+          return false;
+        }
         const feedHosts = parseFeedHosts(await res.text());
         for (const host of feedHosts) hosts.add(host);
         return feedHosts.size > 0;
@@ -290,7 +300,10 @@ async function lookupSafeBrowsingBatch(
       }),
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      cancelResponseBody(res);
+      return null;
+    }
     const json = (await res.json()) as {
       readonly matches?: readonly {
         readonly threatType?: string;
@@ -360,7 +373,10 @@ export async function checkRdapDomainAge(
       headers: { Accept: 'application/rdap+json', 'User-Agent': USER_AGENT },
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) return { registeredAt: null, ageDays: null, newlyRegistered: false };
+    if (!res.ok) {
+      cancelResponseBody(res);
+      return { registeredAt: null, ageDays: null, newlyRegistered: false };
+    }
     const data = (await res.json()) as {
       readonly events?: readonly { readonly eventAction?: string; readonly eventDate?: string }[];
     };
@@ -432,6 +448,7 @@ export async function submitDeltaDetonation(
           scannedAt,
         };
       }
+      cancelResponseBody(res);
     } catch {
       // Fall through to urlscan.io if configured.
     }
@@ -458,6 +475,7 @@ export async function submitDeltaDetonation(
           scannedAt,
         };
       }
+      cancelResponseBody(res);
     } catch {
       return null;
     }
