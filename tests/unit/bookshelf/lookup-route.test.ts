@@ -164,4 +164,57 @@ describe('Books Lookup API (/api/v1/books/lookup)', () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it('prevents detached pre-reset lookups from poisoning cache or clobbering post-reset single-flight', async () => {
+    resetBookLookupCache();
+    let releaseOld!: () => void;
+    let releaseNew!: () => void;
+    const oldGate = new Promise<void>((resolve) => {
+      releaseOld = resolve;
+    });
+    const newGate = new Promise<void>((resolve) => {
+      releaseNew = resolve;
+    });
+
+    let call = 0;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      call += 1;
+      if (call === 1) {
+        await oldGate;
+        return new Response(JSON.stringify({ docs: [{ title: 'Stale Edition' }] }), {
+          status: 200,
+        });
+      }
+      await newGate;
+      return new Response(JSON.stringify({ docs: [{ title: 'Fresh Edition' }] }), {
+        status: 200,
+      });
+    });
+
+    try {
+      // 1. Start old lookup and reset cache while it is still in flight
+      const pOld = lookupBooks({ q: 'Compilers' });
+      resetBookLookupCache();
+
+      // 2. Start post-reset lookup (generation 1)
+      const pNew1 = lookupBooks({ q: 'Compilers' });
+
+      // 3. Old lookup finishes now — must NOT write Stale Edition or delete pNew1 from inflight
+      releaseOld();
+      const oldRes = await pOld;
+      expect(oldRes.items[0]?.title).toBe('Stale Edition');
+
+      // 4. Another concurrent caller must still coalesce onto pNew1 (only 2 upstream fetches total)
+      const pNew2 = lookupBooks({ q: 'Compilers' });
+      releaseNew();
+      const [r1, r2] = await Promise.all([pNew1, pNew2]);
+
+      expect(call).toBe(2);
+      expect(r1.items[0]?.title).toBe('Fresh Edition');
+      expect(r2.items[0]?.title).toBe('Fresh Edition');
+    } finally {
+      resetBookLookupCache();
+      fetchSpy.mockRestore();
+    }
+  });
 });

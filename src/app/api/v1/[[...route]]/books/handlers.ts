@@ -25,6 +25,7 @@
  */
 
 import { sanitizeUrl } from '@resq-systems/security/sanitize';
+import { processGlobal } from '@/lib/cache/process-global';
 import { normaliseQuery } from '@/lib/filters/normalise';
 import { buildFreeBooksPageResponse } from '@/lib/free-books/catalog';
 import { loadFreeProgrammingBooks } from '@/lib/free-books/loader';
@@ -64,8 +65,17 @@ interface LookupResult {
   readonly items: BookLookupItem[];
 }
 
-const lookupCache = new Map<string, { readonly value: LookupResult; readonly expiresAt: number }>();
-const inflightLookups = new Map<string, Promise<LookupResult>>();
+interface BookLookupState {
+  readonly lookupCache: Map<string, { readonly value: LookupResult; readonly expiresAt: number }>;
+  readonly inflightLookups: Map<string, Promise<LookupResult>>;
+  cacheGeneration: number;
+}
+
+const lookupState = processGlobal<BookLookupState>('books.lookup-cache.v1', () => ({
+  lookupCache: new Map(),
+  inflightLookups: new Map(),
+  cacheGeneration: 0,
+}));
 
 function sanitizeExternalUrl(raw?: string | null): string | null {
   if (!raw) return null;
@@ -74,10 +84,11 @@ function sanitizeExternalUrl(raw?: string | null): string | null {
   return safe || null;
 }
 
-/** Clears the in-memory lookup cache and single-flight map (for tests). */
+/** Clears the in-memory lookup cache and detaches any in-flight lookups (for tests). */
 export function resetBookLookupCache(): void {
-  lookupCache.clear();
-  inflightLookups.clear();
+  lookupState.cacheGeneration += 1;
+  lookupState.lookupCache.clear();
+  lookupState.inflightLookups.clear();
 }
 
 export const toBookSlug = (title: string): string =>
@@ -263,17 +274,21 @@ export async function lookupBooks(options: {
 
   const cacheKey = `${isIsbn ? 'isbn' : 'q'}:${query.toLowerCase()}:${limit}`;
   const now = Date.now();
-  const cached = lookupCache.get(cacheKey);
+  const cached = lookupState.lookupCache.get(cacheKey);
   if (cached && now < cached.expiresAt) {
+    lookupState.lookupCache.delete(cacheKey);
+    lookupState.lookupCache.set(cacheKey, cached);
     return cached.value;
   }
 
-  const inflight = inflightLookups.get(cacheKey);
+  const inflight = lookupState.inflightLookups.get(cacheKey);
   if (inflight) {
     return inflight;
   }
 
-  const task = (async (): Promise<LookupResult> => {
+  const generation = lookupState.cacheGeneration;
+  let task: Promise<LookupResult> | undefined;
+  task = (async (): Promise<LookupResult> => {
     try {
       const fromOpenLibrary = await lookupOpenLibrary(query, limit, isIsbn);
       const result: LookupResult =
@@ -281,20 +296,27 @@ export async function lookupBooks(options: {
           ? { query, items: fromOpenLibrary }
           : { query, items: await lookupGoogleBooks(query, limit, isIsbn) };
 
-      if (result.items.length > 0) {
-        if (lookupCache.size >= LOOKUP_CACHE_MAX_ENTRIES) {
-          const oldestKey = lookupCache.keys().next().value;
-          if (oldestKey !== undefined) lookupCache.delete(oldestKey);
+      if (result.items.length > 0 && lookupState.cacheGeneration === generation) {
+        if (lookupState.lookupCache.has(cacheKey)) {
+          lookupState.lookupCache.delete(cacheKey);
+        } else if (lookupState.lookupCache.size >= LOOKUP_CACHE_MAX_ENTRIES) {
+          const oldestKey = lookupState.lookupCache.keys().next().value;
+          if (oldestKey !== undefined) lookupState.lookupCache.delete(oldestKey);
         }
-        lookupCache.set(cacheKey, { value: result, expiresAt: Date.now() + LOOKUP_CACHE_TTL_MS });
+        lookupState.lookupCache.set(cacheKey, {
+          value: result,
+          expiresAt: Date.now() + LOOKUP_CACHE_TTL_MS,
+        });
       }
       return result;
     } finally {
-      inflightLookups.delete(cacheKey);
+      if (lookupState.inflightLookups.get(cacheKey) === task) {
+        lookupState.inflightLookups.delete(cacheKey);
+      }
     }
   })();
 
-  inflightLookups.set(cacheKey, task);
+  lookupState.inflightLookups.set(cacheKey, task);
   return task;
 }
 
