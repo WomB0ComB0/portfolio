@@ -187,7 +187,7 @@
     "depcheck": "^1.4.7",
     "fallow": "3.59.1",
     "fast-glob": "3.3.3",
-    "google-gax": "6.17.0",
+    "google-gax": "6.18.1",
     "groq-js": "2.0.4",
     "gzip-size": "^7.0.0",
     "jsdom": "^31.0.0",
