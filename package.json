@@ -133,7 +133,7 @@
     "elysia": "^1.4.30",
     "elysia-ip": "^2.0.0",
     "elysia-rate-limit": "4.6.3",
-    "fast-xml-parser": "5.12.1",
+    "fast-xml-parser": "5.12.2",
     "firebase": "^13.0.0",
     "firebase-admin": "14.5.1",
     "google-auth-library": "11.3.4",
